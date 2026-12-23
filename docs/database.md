@@ -1,0 +1,207 @@
+# База даних
+
+СУБД: PostgreSQL. Моделі: SQLAlchemy (`backend/app/models`), міграції: Alembic
+(`backend/migrations`). Усі грошові поля мають тип `NUMERIC`, валюта: гривня.
+
+## ER-діаграма
+
+```mermaid
+erDiagram
+    ground_legs {
+        int id PK
+        varchar city
+        varchar kind
+        numeric price
+        int duration_minutes
+    }
+    live_price_cache {
+        varchar key PK
+        varchar engine
+        json offers
+        timestamptz fetched_at
+    }
+    serpapi_requests {
+        int id PK
+        varchar engine
+        timestamptz created_at
+    }
+    users ||--o{ trips : "створює"
+    destinations ||--o{ trips : "є метою"
+    destinations ||--o{ transport_options : "має"
+    destinations ||--o{ accommodations : "має"
+    destinations ||--o{ food_options : "має"
+    destinations ||--o{ activities : "має"
+    transport_options |o--o{ price_history : "історія цін"
+    accommodations |o--o{ price_history : "історія цін"
+    trips ||--o{ trip_items : "складається з"
+    trips ||--o{ expenses : "має витрати"
+    transport_options |o--o{ trip_items : "обрано"
+    accommodations |o--o{ trip_items : "обрано"
+    food_options |o--o{ trip_items : "обрано"
+    activities |o--o{ trip_items : "обрано"
+
+    users {
+        int id PK
+        varchar email UK
+        varchar password_hash
+        varchar full_name "необовʼязкове"
+        timestamptz created_at
+    }
+    destinations {
+        int id PK
+        varchar name "унікальне разом з country"
+        varchar country
+        varchar kind "sea, mountains, city"
+        text description
+        numeric latitude "для погоди"
+        numeric longitude
+    }
+    transport_options {
+        int id PK
+        int destination_id FK
+        varchar origin
+        varchar kind "plane, train, bus"
+        varchar provider
+        varchar transfer_city "лише для літака"
+        varchar transfer_kind "bus, train"
+        numeric base_price
+        int duration_minutes
+        numeric comfort
+    }
+    accommodations {
+        int id PK
+        int destination_id FK
+        varchar name
+        varchar kind "hostel, apartment, hotel"
+        numeric price_per_night
+        int capacity
+        numeric rating
+    }
+    food_options {
+        int id PK
+        int destination_id FK
+        varchar level "economy, standard, premium"
+        numeric price_per_day
+        numeric rating
+    }
+    activities {
+        int id PK
+        int destination_id FK
+        varchar name
+        varchar category
+        numeric price
+        int duration_hours
+        numeric rating
+    }
+    price_history {
+        int id PK
+        int transport_option_id FK "або житло"
+        int accommodation_id FK "або транспорт"
+        date travel_date
+        date booking_date
+        numeric price
+    }
+    trips {
+        int id PK
+        int user_id FK
+        int destination_id FK
+        varchar title
+        date start_date
+        date end_date
+        int people
+        numeric budget
+        json interests
+        timestamptz created_at
+    }
+    trip_items {
+        int id PK
+        int trip_id FK
+        varchar category
+        int transport_option_id FK "рівно одне з чотирьох"
+        int accommodation_id FK
+        int food_option_id FK
+        int activity_id FK
+        int quantity
+        numeric unit_price
+    }
+    expenses {
+        int id PK
+        int trip_id FK
+        varchar category
+        numeric amount
+        date spent_on
+        varchar note "необовʼязкове"
+    }
+```
+
+## Опис таблиць
+
+| Таблиця | Призначення | Основні правила |
+|---|---|---|
+| `users` | Облікові записи. Пароль зберігається лише як хеш | email унікальний і в нижньому регістрі |
+| `destinations` | Напрямки подорожей; `kind` визначає характер сезонності | пара «назва + країна» унікальна |
+| `transport_options` | Маршрути зі Львова; `base_price` і `duration_minutes` за весь маршрут, ціна туди й назад на особу | літак лише з пересадкою в Кракові, Жешуві чи Варшаві; ціна ≥ 0, тривалість > 0, комфорт 1–5 |
+| `accommodations` | Житло; ціна за номер за ніч, `capacity` осіб у номері | ціна ≥ 0, місткість > 0, рейтинг 1–5 |
+| `food_options` | Три рівні харчування в кожному напрямку; ціна за день на особу | один запис на рівень, ціна ≥ 0 |
+| `activities` | Розваги з категорією, що відповідає інтересам користувача | ціна ≥ 0, ціна за особу |
+| `price_history` | Ціна на дату поїздки залежно від дати бронювання; дані для прогнозу | посилається або на транспорт, або на житло; бронювання не пізніше поїздки |
+| `trips` | Подорож користувача з параметрами та бюджетом | повернення не раніше виїзду, людей > 0, бюджет ≥ 0 |
+| `trip_items` | Обрані складові подорожі з ціною на момент збереження | рівно одне посилання, що відповідає `category` |
+| `expenses` | Фактичні витрати для порівняння з планом | сума ≥ 0 |
+| `ground_legs` | Дорога зі Львова до Кракова, Жешува, Варшави (тестові ціни) | одна на місто й вид транспорту |
+| `live_price_cache` | Кеш відповідей SerpApi (пропозиції в EUR) | ключ: хеш параметрів без API-ключа |
+| `serpapi_requests` | Облік запитів для місячного ліміту | лише дата й тип пошуку |
+
+## Видалення пов'язаних записів
+
+- Видалення користувача видаляє його подорожі, а подорожі: складові й витрати.
+- Напрямок або варіант, використаний у збереженій подорожі, видалити не можна.
+- Видалення невикористаного напрямку видаляє його варіанти та історію цін.
+
+## Тестові дані
+
+Усі дані **вигадані** й не відображають реальних цін, перевізників чи рейсів.
+Місто виїзду: Львів.
+
+### Авіамаршрути
+
+Повітряний простір України закритий для цивільної авіації, тому прямих рейсів
+немає. Кожен авіамаршрут складається з двох ділянок: автобус або поїзд зі
+Львова до Кракова, Жешува чи Варшави, далі літак.
+
+- ціна = наземна ділянка + авіаквиток (туди й назад на особу);
+- тривалість = наземна ділянка з кордоном + 180 хв на пересадку + політ.
+
+Складові задано в `backend/app/seed/catalog.py`, у базі зберігається повна
+ціна й тривалість, а також місто та вид транспорту пересадки.
+
+Обсяг: 9 напрямків, 24 варіанти транспорту, 27 варіантів житла, 27 варіантів
+харчування, 36 розваг, 26 520 записів історії цін.
+
+Історія цін: 104 тижневі дати поїздок (23.12.2024 – 14.12.2026), для кожної
+5 термінів бронювання (за 3, 14, 30, 60, 90 днів).
+
+Ціна генерується за формулою
+
+$$P(d, l) = B \cdot S(d) \cdot L(l) \cdot T(d) \cdot (1 + \varepsilon)$$
+
+$$S(d) = 1 + A\cos\frac{2\pi\,(\mathrm{doy}(d) - d_{peak})}{365{,}25},\qquad
+L(l) = 1 + k\,e^{-l/\tau},\qquad
+T(d) = 1 + g\,\frac{d - d_0}{365{,}25}$$
+
+| Позначення | Зміст | Значення |
+|---|---|---|
+| $d$ | дата поїздки | |
+| $l$ | за скільки днів заброньовано | 3–90 |
+| $B$ | базова ціна варіанта | з довідника |
+| $A$ | амплітуда сезонності (житло) | море 0,35; гори 0,30; місто 0,15 |
+| $d_{peak}$ | день року з піковою ціною | море 205; гори 15; місто 170 |
+| $\mathrm{doy}(d)$ | номер дня в році | 1–366 |
+| $k$, $\tau$ | націнка за пізнє бронювання та її спадання | 0,35; 20 днів |
+| $g$, $d_0$ | річне подорожчання та початок історії | 0,08; 23.12.2024 |
+| $\varepsilon$ | випадкові коливання $N(0, \sigma^2)$, обрізані до $\pm3\sigma$ | $\sigma = 0{,}03$ |
+
+Для транспорту амплітуда $A$ множиться на 0,6.
+
+Це формула **генерації** даних. Модель прогнозу буде окремою й відновлюватиме
+залежності з історії.

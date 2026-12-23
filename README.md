@@ -1,0 +1,140 @@
+# Планувальник подорожей
+
+Веб-орієнтована інформаційна система предиктивного планування туристичних
+подорожей та оптимізації бюджету (курсова робота).
+
+**Стек:** FastAPI, SQLAlchemy, PostgreSQL, React (Vite).
+
+## Структура
+
+```
+travel-planner/
+├── backend/
+│   ├── app/
+│   │   ├── main.py        # застосунок FastAPI, CORS
+│   │   ├── security.py    # хеші паролів і JWT
+│   │   ├── errors.py      # повідомлення про помилки
+│   │   ├── config.py      # читання .env
+│   │   ├── database.py    # підключення до PostgreSQL
+│   │   ├── routers/       # HTTP-ендпоінти
+│   │   ├── models/        # таблиці (SQLAlchemy)
+│   │   ├── seed/          # вигадані тестові дані
+│   │   ├── schemas/       # схеми відповідей (Pydantic)
+│   │   └── services/      # бізнес-логіка
+│   ├── migrations/        # міграції Alembic
+│   ├── tests/
+│   ├── requirements.txt
+│   └── .env.example
+├── docs/database.md       # ER-діаграма та опис таблиць
+└── frontend/
+    └── src/
+        ├── api/           # запити до бекенду
+        └── App.jsx
+```
+
+## Вимоги
+
+Python 3.11+, Node.js 20.19+ або 22.12+, PostgreSQL, Git.
+
+## Запуск (Windows, Command Prompt)
+
+Команди виконуються з кореня проєкту.
+
+### 1. База даних
+
+Один раз створіть базу (номер версії в шляху замініть на свій):
+
+```bat
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -h localhost -c "CREATE DATABASE travel_planner;"
+```
+
+### 2. Бекенд
+
+Перший запуск:
+
+```bat
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+У файлі `backend\.env` впишіть свій пароль у `DB_PASSWORD`, а в `SECRET_KEY`
+випадковий рядок, який виведе команда:
+
+```bat
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Якщо `.env` уже існує, команду `copy` не виконуйте.
+
+Таблиці й тестові дані (вигадані), з активованим `.venv` у папці `backend`:
+
+```bat
+alembic upgrade head
+python -m app.seed
+```
+
+Щоразу:
+
+```bat
+cd backend
+.venv\Scripts\activate
+uvicorn app.main:app --reload
+```
+
+- перевірка стану: http://127.0.0.1:8000/api/health
+- документація API: http://127.0.0.1:8000/docs
+
+### 3. Фронтенд (другий термінал)
+
+```bat
+cd frontend
+npm install
+npm run dev
+```
+
+Відкрийте http://localhost:5173.
+
+## API
+
+| Метод і адреса | Призначення | Вхід |
+|---|---|---|
+| `POST /api/auth/register`, `POST /api/auth/login` | реєстрація, отримання токена | ні |
+| `GET /api/auth/me` | поточний користувач | так |
+| `GET /api/destinations`, `/api/destinations/{id}` | напрямки | ні |
+| `GET /api/destinations/{id}/transport`, `accommodations`, `food`, `activities` | варіанти для напрямку | ні |
+| `GET /api/transport/{id}/price-history`, `/api/accommodations/{id}/price-history` | історія цін | ні |
+| `/api/trips`, `/api/trips/{id}` | створення, перегляд, зміна, видалення подорожей | так |
+| `/api/trips/{id}/expenses`, `.../{expense_id}` | те саме для витрат | так |
+| `GET /api/transport/{id}/forecast`, `/api/accommodations/{id}/forecast` | прогноз ціни з похибкою | ні |
+| `POST /api/trips/{id}/optimize` | три варіанти в межах бюджету | так |
+| `PUT`, `GET`, `DELETE /api/trips/{id}/items` | збереження обраного варіанта | так |
+| `GET /api/trips/{id}/weather` | погода на дати подорожі | так |
+| `GET /api/trips/{id}/prices` | порівняння цін із кешу та бази | так |
+| `POST /api/trips/{id}/prices/live` | запит живих цін (витрачає ліміт SerpApi) | так |
+| `GET /api/currency/rates`, `/api/currency/convert` | курс НБУ | ні |
+
+Модель прогнозу й оптимізації: [docs/model.md](docs/model.md).
+Точність прогнозу: `python -m app.forecast_report` (з папки `backend`).
+
+## Зовнішні дані
+
+[Weather data by Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0).
+Курс валют: Національний банк України. Докладніше:
+[docs/external_api.md](docs/external_api.md). Без інтернету застосунок працює,
+лише погода й курс недоступні.
+
+Живі ціни (необов'язково): додайте `SERPAPI_KEY=...` у `backend\.env` і
+перезапустіть бекенд. Без ключа показуються тестові дані.
+
+## Тести
+
+Потрібна запущена PostgreSQL зі створеними таблицями; тести не залишають даних.
+
+```bat
+cd backend
+.venv\Scripts\activate
+pytest
+```
