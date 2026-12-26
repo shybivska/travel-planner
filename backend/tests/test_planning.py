@@ -13,8 +13,9 @@ from app.models import (
     User,
 )
 from app.security import create_access_token
+from app.seed.catalog import DESTINATIONS
 from app.seed.prices import generate_history
-from app.services.planner import Item, optimize
+from app.services.planner import TOO_SHORT_MESSAGE, Item, fits_trip, optimize
 
 START = date.today() + timedelta(days=60)
 D = Decimal
@@ -220,3 +221,61 @@ def test_price_curve(client, db, headers, destination):
 def test_interests(client):
     codes = [row["code"] for row in client.get("/api/interests").json()]
     assert "culture" in codes and len(codes) == len(set(codes))
+
+
+def from_seed(db, name):
+    """Напрямок із маршрутами з тестового довідника (назва змінена)."""
+    data = next(d for d in DESTINATIONS if d["name"] == name)
+    place = Destination(name=f"Тест-{name}", country="Тест", kind="city", description="-")
+    for route in data["transport"]:
+        place.transport_options.append(
+            TransportOption(
+                kind=route["kind"],
+                provider=route["provider"],
+                transfer_city=route["transfer_city"],
+                transfer_kind=route["transfer_kind"],
+                base_price=D(route["price"]),
+                duration_minutes=route["minutes"],
+                comfort=D(str(route["comfort"])),
+            )
+        )
+    place.accommodations.append(
+        Accommodation(
+            name="Готель", kind="hotel", price_per_night=D(1000), capacity=2, rating=D("4")
+        )
+    )
+    place.food_options.append(
+        FoodOption(level="economy", price_per_day=D(300), rating=D("3"))
+    )
+    db.add(place)
+    db.flush()
+    return place
+
+
+def test_antalya_for_one_day_is_impossible(client, db, headers):
+    owner = headers[0]
+    url = create_trip(client, owner, from_seed(db, "Анталія"), end_date=str(START))
+    for response in (
+        client.post(f"{url}/optimize", headers=owner),
+        client.put(f"{url}/items", json={"variant": "economy"}, headers=owner),
+    ):
+        assert response.status_code == 409
+        assert response.json()["detail"] == TOO_SHORT_MESSAGE
+
+
+def test_near_destination_for_one_day_works(client, db, headers):
+    owner = headers[0]
+    url = create_trip(client, owner, from_seed(db, "Яремче"), end_date=str(START))
+    plan = client.post(f"{url}/optimize", headers=owner).json()
+    assert plan["feasible"] and len(plan["variants"]) == 3
+
+
+def test_prague_for_a_week_keeps_every_transport(db):
+    routes = from_seed(db, "Прага").transport_options
+    assert routes and all(fits_trip(r.duration_minutes, days=7) for r in routes)
+
+
+def test_travel_may_take_exactly_half():
+    assert fits_trip(360, days=1)
+    assert not fits_trip(361, days=1)
+    assert fits_trip(720, days=2)

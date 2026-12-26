@@ -26,6 +26,11 @@ W_ACTIVITY = 5.0  # за розвагу на особу
 INTEREST_BONUS = 1.0  # розвага з інтересів користувача вдвічі цінніша
 COMFORT_SHARE = 0.7  # частка комфорту в якості транспорту, решта: швидкість
 ACTIVITIES_PER_DAY = 1
+# дорога туди й назад займає не більше цієї частини тривалості подорожі
+MAX_TRAVEL_SHARE = 0.5
+TOO_SHORT_MESSAGE = (
+    "Замало днів: дорога займе більшу частину подорожі. Оберіть довші дати"
+)
 
 # яку частину проміжку "мінімум .. вартість найкориснішого набору" можна витратити
 VARIANTS = {"economy": 0.25, "balanced": 0.6, "comfort": 1.0}
@@ -90,6 +95,11 @@ def forecast_prices(
     return list(model.predict_many([(d, (d - today).days) for d in dates]))
 
 
+def fits_trip(duration_minutes: int, days: int) -> bool:
+    """Чи фізично можливо встигнути з'їздити цим транспортом."""
+    return 2 * duration_minutes <= MAX_TRAVEL_SHARE * days * 24 * 60
+
+
 def rows(db: Session, model, destination_id: int):
     query = select(model).where(model.destination_id == destination_id)
     return db.scalars(query.order_by(model.id)).all()
@@ -103,6 +113,10 @@ def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
     groups: list[list[Item | None]] = []
 
     transports = rows(db, TransportOption, trip.destination_id)
+    if transports:
+        transports = [t for t in transports if fits_trip(t.duration_minutes, days)]
+        if not transports:
+            raise LookupError(TOO_SHORT_MESSAGE)
     fastest = min((t.duration_minutes for t in transports), default=0)
     group = []
     for t in transports:

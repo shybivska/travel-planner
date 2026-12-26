@@ -26,7 +26,10 @@ travel-planner/
 │   ├── tests/
 │   ├── requirements.txt
 │   └── .env.example
-├── docs/database.md       # ER-діаграма та опис таблиць
+├── docs/
+│   ├── database.md        # ER-діаграма та опис таблиць
+│   ├── model.md           # прогноз цін і оптимізація бюджету
+│   └── external_api.md    # погода, курс валют, живі ціни
 └── frontend/
     ├── index.html
     ├── styles.css         # вигляд, анімації, друк
