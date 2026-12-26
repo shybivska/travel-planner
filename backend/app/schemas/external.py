@@ -19,6 +19,7 @@ class WeatherDayOut(OutputModel):
     temp_min: float
     precipitation_mm: float | None
     description: str
+    code: int | None
 
 
 class WeatherOut(OutputModel):

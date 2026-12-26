@@ -62,6 +62,11 @@ class Plan:
     variants: list[Variant]
 
 
+def transport_name(option: TransportOption) -> str:
+    via = f" через {option.transfer_city}" if option.transfer_city else ""
+    return f"{option.provider} ({option.kind}{via})"
+
+
 def hryvnias(price: float | Decimal) -> int:
     """Округлення вгору: план не повинен виявитися дорожчим за розрахунок."""
     return math.ceil(round(float(price), 2))
@@ -112,12 +117,11 @@ def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
         quality = COMFORT_SHARE * float(t.comfort) / 5 + (1 - COMFORT_SHARE) * (
             fastest / t.duration_minutes
         )
-        via = f" через {t.transfer_city}" if t.transfer_city else ""
         group.append(
             Item(
                 "transport",
                 t.id,
-                f"{t.provider} ({t.kind}{via})",
+                transport_name(t),
                 hryvnias(price),
                 people,
                 W_TRANSPORT * people * quality,

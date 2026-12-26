@@ -1,0 +1,72 @@
+import { api } from '../api.js';
+import { donut, priceCurve } from '../charts.js';
+import { dayName, esc, KV, money, section, shortDate, WeatherIcon } from '../components.js';
+import { CATEGORIES, itemName, translateKinds, VARIANTS } from '../labels.js';
+
+export default async function tripScreen(ctx) {
+  const [trip, plan] = await Promise.all([api(`/trips/${ctx.id}`), api(`/trips/${ctx.id}/items`)]);
+  if (!ctx.alive()) return;
+  if (!plan.items.length) { location.replace(`#/variants/${trip.id}`); return; }
+
+  const sums = CATEGORIES.map((c) => ({
+    ...c,
+    value: plan.items.filter((i) => i.category === c.key).reduce((s, i) => s + Number(i.total), 0),
+  })).filter((c) => c.value > 0);
+  const total = Number(plan.total);
+  const rest = Number(trip.budget) - total;
+
+  ctx.root.innerHTML = `<div class="page stack lg">
+    <div class="row"><div class="grow"><h1>${esc(trip.title)}</h1><p class="muted">${esc(trip.destination_name)} · ${shortDate(trip.start_date)} – ${shortDate(trip.end_date)} · людей: ${trip.people}</p></div>
+      <a class="btn secondary no-print" href="#/variants/${trip.id}">Інший варіант</a><a class="btn secondary no-print" href="#/live/${trip.id}">Живі ціни</a>
+      <a class="btn secondary no-print" href="#/expenses/${trip.id}">Витрати</a><button class="btn no-print" data-pdf disabled>Завантажити PDF</button></div>
+    <div class="grid cols-2">
+      <section class="card"><h2>Обраний план${trip.plan_variant ? `: ${VARIANTS[trip.plan_variant]}` : ''}</h2>
+        ${plan.items.map((i) => KV(`${esc(itemName(i))}<br><small>${money(i.unit_price)} × ${i.quantity}</small>`, money(i.total))).join('')}
+        ${KV('Разом', money(total), true)}${KV('Бюджет', money(trip.budget))}${KV(rest < 0 ? 'Не вистачає' : 'Залишок', money(Math.abs(rest)))}</section>
+      <section class="card"><h2>Бюджет за категоріями</h2><div class="row"><div class="donut"><canvas aria-label="Бюджет за категоріями" role="img"></canvas><b>${money(total)}</b></div><div class="legend stack">
+        ${sums.map((c) => `<div class="row"><span class="dot" style="background:${c.color}"></span><span class="grow">${c.name}</span><b>${money(c.value)} · ${total ? Math.round((c.value / total) * 100) : 0}%</b></div>`).join('')}</div></div></section>
+      <section class="card"><h2>Прогноз цін</h2><div class="stack" data-curve></div></section>
+      <section class="card"><h2>Сума в інших валютах</h2><div class="stack" data-currency></div></section>
+    </div>
+    <section class="card"><h2>Погода по днях</h2><div class="stack" data-weather></div></section></div>`;
+
+  donut(ctx.root.querySelector('.donut canvas'), sums);
+
+  const at = (name) => ctx.root.querySelector(`[data-${name}]`);
+  const curve = section(at('curve'), () => api(`/trips/${trip.id}/price-curve`, { timeout: 60000 }), drawCurve);
+  const currency = section(at('currency'), () => Promise.all(['EUR', 'PLN'].map((code) => api(`/currency/convert?amount=${total.toFixed(2)}&currency=${code}`))), drawCurrency);
+  const weather = section(at('weather'), () => api(`/trips/${trip.id}/weather`, { timeout: 30000 }), drawWeather);
+
+  const button = at('pdf');
+  button.onclick = () => window.print(); // у діалозі друку оберіть «Зберегти як PDF»
+  Promise.allSettled([curve, currency, weather]).then(() => { button.disabled = false; });
+}
+
+function drawCurve(element, data) {
+  if (!data.series.length) {
+    element.innerHTML = '<p class="muted">Для обраних варіантів замало історії цін.</p>';
+    return;
+  }
+  element.innerHTML = data.series.map((s) => `
+    <div class="stack" style="gap:8px"><b>${esc(translateKinds(s.name))} · ${s.unit}</b>
+      <div class="chart-box"><canvas role="img" aria-label="Прогноз: ${money(s.points[0].price)} зараз"></canvas></div>
+      <p class="small muted">Забронювати зараз: ≈ ${money(s.points[0].price)}. Середня похибка моделі ${s.mape}%.</p></div>`).join('')
+    + '<p class="small muted">Вісь: день бронювання. Смуга показує можливий розкид. Історія цін тестова, не реальна.</p>';
+  element.querySelectorAll('canvas').forEach((canvas, i) => priceCurve(canvas, data.series[i].points));
+}
+
+function drawCurrency(element, answers) {
+  const symbols = { EUR: '€', PLN: 'zł' };
+  element.innerHTML = answers.map((a) => (a.available
+    ? KV(a.currency, `≈ ${Number(a.converted).toLocaleString('uk-UA')} ${symbols[a.currency]}`, true)
+    : KV(a.currency, 'недоступно'))).join('')
+    + `<p class="small muted">${esc(answers[0].message)} Національний банк України.</p>`;
+}
+
+function drawWeather(element, weather) {
+  const attribution = `<p class="small muted"><a href="${esc(weather.attribution.url)}" target="_blank" rel="noopener">${esc(weather.attribution.text)}</a> (${esc(weather.attribution.license)})</p>`;
+  element.innerHTML = `<p class="small muted">${esc(weather.message)}</p>`
+    + (weather.days.length ? `<div class="weather days">${weather.days.map((d) => `
+      <div class="day ${d.source === 'last_year' ? 'past-year' : ''}"><b class="small">${dayName(d.date)}</b>${WeatherIcon(d.code)}<b>${Math.round(d.temp_max)}°</b><span class="muted small">${Math.round(d.temp_min)}°</span><span class="small">${esc(d.description)}</span><span class="small muted">${esc(d.label)}</span></div>`).join('')}</div>` : '')
+    + attribution;
+}

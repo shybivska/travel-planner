@@ -1,0 +1,65 @@
+// Усі запити до бекенду: токен, помилки, 401.
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000';
+const TOKEN_KEY = 'travel-planner-token';
+let memoryToken = null; // якщо сховище браузера недоступне
+let sessionMessage = '';
+
+export const session = {
+  get token() {
+    try { return localStorage.getItem(TOKEN_KEY) ?? memoryToken; } catch { return memoryToken; }
+  },
+  start(token) {
+    memoryToken = token;
+    try { localStorage.setItem(TOKEN_KEY, token); } catch { /* лишаємось у пам'яті */ }
+  },
+  end(message = '') {
+    memoryToken = null;
+    sessionMessage = message;
+    try { localStorage.removeItem(TOKEN_KEY); } catch { /* ігноруємо */ }
+  },
+  takeMessage() {
+    const message = sessionMessage;
+    sessionMessage = '';
+    return message;
+  },
+};
+
+export class ApiError extends Error {
+  constructor(status, message, fields = {}) {
+    super(message);
+    this.status = status;
+    this.fields = fields; // { поле: повідомлення }
+  }
+}
+
+export async function api(path, { method = 'GET', body, form, timeout = 20000 } = {}) {
+  const headers = {};
+  const token = session.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body) headers['Content-Type'] = 'application/json';
+
+  let response;
+  try {
+    response = await fetch(`${API_URL}/api${path}`, {
+      method,
+      headers,
+      body: form ? new URLSearchParams(form) : body && JSON.stringify(body),
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch {
+    throw new ApiError(0, 'Сервер недоступний. Перевірте, чи запущений бекенд, і спробуйте ще раз.');
+  }
+  if (response.status === 204) return null;
+
+  const data = await response.json().catch(() => null);
+  if (response.ok) return data;
+
+  // 401 під час входу означає неправильний пароль, а не завершений сеанс
+  if (response.status === 401 && path !== '/auth/login') {
+    session.end('Сеанс завершився. Увійдіть ще раз.');
+    location.hash = '#/login';
+  }
+  const fields = Object.fromEntries((data?.errors ?? []).map((e) => [e.field || 'form', e.message]));
+  const message = typeof data?.detail === 'string' ? data.detail : `Помилка сервера (${response.status})`;
+  throw new ApiError(response.status, message, fields);
+}

@@ -18,6 +18,7 @@ TRANSFER_CITIES = ("Краків", "Жешув", "Варшава")
 ACCOMMODATION_KINDS = ("hostel", "apartment", "hotel")
 FOOD_LEVELS = ("economy", "standard", "premium")
 ACTIVITY_CATEGORIES = ("culture", "nature", "adventure", "beach", "food", "entertainment")
+PLAN_VARIANTS = ("economy", "balanced", "comfort")
 ITEM_CATEGORIES = ("transport", "accommodation", "food", "activity")
 EXPENSE_CATEGORIES = (*ITEM_CATEGORIES, "other")
 

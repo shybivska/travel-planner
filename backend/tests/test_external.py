@@ -73,6 +73,7 @@ def test_trip_across_forecast_horizon(mock_external):
     assert [d.source for d in result.days] == ["forecast"] * 2 + ["last_year"] * 2
     assert result.days[2].label == "Не прогноз: дані за 08.01.2026"
     assert result.days[0].description == "Невеликий дощ"
+    assert result.days[0].code == 61
     assert result.missing == 0
     hosts = [r.url.host for r in recorder.requests]
     assert hosts == ["api.open-meteo.com", "archive-api.open-meteo.com"]

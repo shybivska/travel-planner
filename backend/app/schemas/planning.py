@@ -63,3 +63,23 @@ class ForecastOut(OutputModel):
     upper: Decimal
     # похибки на відкладених даних: regression, mean, last_year
     accuracy: dict[str, dict[str, float]]
+
+
+class CurvePoint(OutputModel):
+    booking_date: date
+    lead_days: int
+    price: float
+    lower: float
+    upper: float
+
+
+class CurveSeries(OutputModel):
+    category: str
+    name: str
+    unit: str
+    mape: float
+    points: list[CurvePoint]
+
+
+class PriceCurveOut(OutputModel):
+    series: list[CurveSeries]

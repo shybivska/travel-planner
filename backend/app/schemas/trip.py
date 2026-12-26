@@ -65,3 +65,6 @@ class TripOut(OutputModel):
     budget: Decimal
     interests: list[str]
     created_at: datetime
+    destination_name: str
+    plan_variant: str | None
+    planned_total: Decimal | None

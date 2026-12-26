@@ -1,6 +1,7 @@
 """Подорожі користувача, їхні складові та фактичні витрати."""
 
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
@@ -16,6 +17,7 @@ from app.database import Base
 from app.models.types import (
     EXPENSE_CATEGORIES,
     ITEM_CATEGORIES,
+    PLAN_VARIANTS,
     Money,
     TotalMoney,
     one_of,
@@ -39,6 +41,7 @@ class Trip(Base):
         CheckConstraint("end_date >= start_date", name="dates_order"),
         CheckConstraint("people > 0", name="people_positive"),
         CheckConstraint("budget >= 0", name="budget_non_negative"),
+        CheckConstraint(one_of("plan_variant", PLAN_VARIANTS), name="plan_variant"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -57,11 +60,23 @@ class Trip(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    plan_variant: Mapped[str | None] = mapped_column(String(20))  # обраний варіант
 
     user: Mapped["User"] = relationship(back_populates="trips")
     destination: Mapped["Destination"] = relationship()
     items: Mapped[list["TripItem"]] = relationship(back_populates="trip", **CHILD)
     expenses: Mapped[list["Expense"]] = relationship(back_populates="trip", **CHILD)
+
+    @property
+    def destination_name(self) -> str:
+        return self.destination.name
+
+    @property
+    def planned_total(self) -> Decimal | None:
+        """Вартість збереженого плану або None, якщо план не обрано."""
+        if not self.items:
+            return None
+        return sum((i.unit_price * i.quantity for i in self.items), Decimal(0))
 
 
 class TripItem(Base):

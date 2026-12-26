@@ -38,6 +38,7 @@ class Day:
     temp_min: float
     precipitation_mm: float | None
     description: str
+    code: int | None = None  # код погоди WMO
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,7 @@ def get_weather(latitude, longitude, start: date, end: date, today: date) -> Wea
                 temp_min,
                 rain,
                 DESCRIPTIONS.get(code, "Немає опису"),
+                code,
             )
         )
     return Weather(days, len(trip_days) - len(days), stale)

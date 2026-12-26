@@ -38,9 +38,11 @@ def update_trip(trip_id: ItemId, changes: TripUpdate, db: DbSession, user: Curre
     plan_fields = ("destination_id", "start_date", "end_date", "people")
     if any(getattr(trip, name) != new_values[name] for name in plan_fields):
         trip.items = []  # збережений план більше не відповідає подорожі
+        trip.plan_variant = None
     for name, value in new_values.items():
         setattr(trip, name, value)
     db.commit()
+    db.refresh(trip)  # міг змінитися напрямок
     return trip
 
 

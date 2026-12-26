@@ -22,6 +22,7 @@ from app.schemas.catalog import (
     ActivityOut,
     DestinationOut,
     FoodOut,
+    InterestOut,
     PricePointOut,
     TransportOut,
 )
@@ -42,6 +43,22 @@ def of_destination(db: Session, model, destination_id: int, *order):
     require(db, Destination, destination_id, "Напрямок")
     query = select(model).where(model.destination_id == destination_id)
     return db.scalars(query.order_by(*order)).all()
+
+
+INTEREST_LABELS = {
+    "culture": "Культура та музеї",
+    "nature": "Природа",
+    "adventure": "Пригоди",
+    "beach": "Пляж",
+    "food": "Гастрономія",
+    "entertainment": "Розваги",
+}
+
+
+@router.get("/interests", response_model=list[InterestOut])
+def list_interests():
+    """Інтереси, які враховує оптимізація."""
+    return [{"code": c, "label": INTEREST_LABELS[c]} for c in ACTIVITY_CATEGORIES]
 
 
 @router.get("/destinations", response_model=list[DestinationOut])

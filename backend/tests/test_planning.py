@@ -175,3 +175,48 @@ def test_forecast_endpoint(client, db, destination):
         f"/api/transport/{empty}/forecast", params={"travel_date": str(START)}
     )
     assert response.status_code == 409
+
+
+def test_trip_shows_destination_and_chosen_plan(client, headers, destination):
+    owner = headers[0]
+    url = create_trip(client, owner, destination, budget=20000)
+    trip = client.get(url, headers=owner).json()
+    assert trip["destination_name"] == destination.name
+    assert trip["plan_variant"] is None and trip["planned_total"] is None
+
+    saved = client.put(f"{url}/items", json={"variant": "economy"}, headers=owner).json()
+    trip = client.get("/api/trips", headers=owner).json()[0]
+    assert trip["plan_variant"] == "economy"
+    assert Decimal(trip["planned_total"]) == Decimal(saved["total"])
+
+    client.delete(f"{url}/items", headers=owner)
+    assert client.get(url, headers=owner).json()["plan_variant"] is None
+    client.put(f"{url}/items", json={"variant": "comfort"}, headers=owner)
+    changed = client.patch(url, json={"people": 1}, headers=owner).json()
+    assert changed["plan_variant"] is None and changed["planned_total"] is None
+
+
+def test_price_curve(client, db, headers, destination):
+    for option in destination.transport_options:
+        for t, b, p in generate_history(option.base_price, "city", is_transport=True, seed="c"):
+            option.price_history.append(PriceHistory(travel_date=t, booking_date=b, price=p))
+    db.flush()
+    owner, other = headers
+    url = create_trip(client, owner, destination, budget=20000)
+    assert client.get(f"{url}/price-curve", headers=owner).status_code == 409
+
+    client.put(f"{url}/items", json={"variant": "economy"}, headers=owner)
+    body = client.get(f"{url}/price-curve", headers=owner).json()
+    [series] = body["series"]  # житло без історії пропущено
+    leads = [p["lead_days"] for p in series["points"]]
+    assert leads == sorted(leads, reverse=True) and leads[0] == 60 and leads[-1] == 3
+    assert series["points"][0]["booking_date"] == str(date.today())
+    for point in series["points"]:
+        assert point["lower"] < point["price"] < point["upper"]
+    assert series["points"][-1]["price"] > series["points"][0]["price"]
+    assert client.get(f"{url}/price-curve", headers=other).status_code == 404
+
+
+def test_interests(client):
+    codes = [row["code"] for row in client.get("/api/interests").json()]
+    assert "culture" in codes and len(codes) == len(set(codes))

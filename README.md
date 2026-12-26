@@ -3,7 +3,8 @@
 Веб-орієнтована інформаційна система предиктивного планування туристичних
 подорожей та оптимізації бюджету (курсова робота).
 
-**Стек:** FastAPI, SQLAlchemy, PostgreSQL, React (Vite).
+**Стек:** FastAPI, SQLAlchemy, PostgreSQL; JavaScript без фреймворків,
+Chart.js, Vite.
 
 ## Структура
 
@@ -27,9 +28,15 @@ travel-planner/
 │   └── .env.example
 ├── docs/database.md       # ER-діаграма та опис таблиць
 └── frontend/
-    └── src/
-        ├── api/           # запити до бекенду
-        └── App.jsx
+    ├── index.html
+    ├── styles.css         # вигляд, анімації, друк
+    └── js/
+        ├── app.js         # переходи між екранами
+        ├── api.js         # запити, токен, помилки
+        ├── components.js  # спільні елементи інтерфейсу
+        ├── charts.js      # графіки Chart.js
+        ├── labels.js      # підписи (даних тут немає)
+        └── screens/       # вхід, подорожі, варіанти, план, ціни, витрати
 ```
 
 ## Вимоги
@@ -95,7 +102,21 @@ npm install
 npm run dev
 ```
 
-Відкрийте http://localhost:5173.
+Відкрийте http://localhost:5173. Файли `index.html` напряму не відкривайте:
+сайт працює лише через `npm run dev`.
+
+## Можливості сайту
+
+| Екран | Що робить |
+|---|---|
+| Вхід і реєстрація | JWT; у браузері зберігається лише токен, не пароль |
+| Подорожі | список, створення, зміна, видалення |
+| Варіанти | економний, збалансований, комфортний; мінімальна сума, якщо бюджету замало |
+| План | склад і бюджет, прогноз цін, валюта, погода, PDF через друк |
+| Живі ціни | порівняння з планом; платний запит лише після натискання кнопки |
+| Витрати | додавання, зміна, видалення, порівняння плану з фактом |
+
+PDF: кнопка «Завантажити PDF», у вікні друку оберіть **Зберегти як PDF**.
 
 ## API
 
@@ -104,6 +125,7 @@ npm run dev
 | `POST /api/auth/register`, `POST /api/auth/login` | реєстрація, отримання токена | ні |
 | `GET /api/auth/me` | поточний користувач | так |
 | `GET /api/destinations`, `/api/destinations/{id}` | напрямки | ні |
+| `GET /api/interests` | інтереси | ні |
 | `GET /api/destinations/{id}/transport`, `accommodations`, `food`, `activities` | варіанти для напрямку | ні |
 | `GET /api/transport/{id}/price-history`, `/api/accommodations/{id}/price-history` | історія цін | ні |
 | `/api/trips`, `/api/trips/{id}` | створення, перегляд, зміна, видалення подорожей | так |
@@ -111,6 +133,7 @@ npm run dev
 | `GET /api/transport/{id}/forecast`, `/api/accommodations/{id}/forecast` | прогноз ціни з похибкою | ні |
 | `POST /api/trips/{id}/optimize` | три варіанти в межах бюджету | так |
 | `PUT`, `GET`, `DELETE /api/trips/{id}/items` | збереження обраного варіанта | так |
+| `GET /api/trips/{id}/price-curve` | прогноз ціни плану за днем бронювання | так |
 | `GET /api/trips/{id}/weather` | погода на дати подорожі | так |
 | `GET /api/trips/{id}/prices` | порівняння цін із кешу та бази | так |
 | `POST /api/trips/{id}/prices/live` | запит живих цін (витрачає ліміт SerpApi) | так |

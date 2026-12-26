@@ -17,13 +17,15 @@ from app.models import (
 from app.schemas.planning import (
     ForecastOut,
     PlanOut,
+    PriceCurveOut,
     SaveVariantRequest,
     TripItemOut,
     TripItemsOut,
     VariantOut,
 )
 from app.services.forecast import MIN_POINTS, PriceModel, evaluate
-from app.services.planner import Plan, load_points, plan_trip
+from app.services.planner import Plan, load_points, plan_trip, transport_name
+from app.services.price_curve import price_curve
 from app.services.trips import get_trip, invalid
 
 router = APIRouter(tags=["planning"])
@@ -91,6 +93,13 @@ def optimize_trip(trip_id: ItemId, db: DbSession, user: CurrentUser):
     )
 
 
+def item_name(item: TripItem, relation: str, attribute: str) -> str:
+    linked = getattr(item, relation)
+    if item.category == "transport":
+        return transport_name(linked)
+    return getattr(linked, attribute)
+
+
 def items_response(trip: Trip) -> TripItemsOut:
     result = []
     for item in sorted(trip.items, key=lambda i: i.id):
@@ -100,7 +109,7 @@ def items_response(trip: Trip) -> TripItemsOut:
                 id=item.id,
                 category=item.category,
                 item_id=getattr(item, ID_COLUMNS[item.category]),
-                name=getattr(getattr(item, relation), name_attribute),
+                name=item_name(item, relation, name_attribute),
                 quantity=item.quantity,
                 unit_price=item.unit_price,
                 total=item.unit_price * item.quantity,
@@ -131,6 +140,7 @@ def save_variant(
         )
         for item in variant.items
     ]
+    trip.plan_variant = data.variant
     db.commit()
     db.refresh(trip)
     return items_response(trip)
@@ -143,7 +153,9 @@ def read_items(trip_id: ItemId, db: DbSession, user: CurrentUser):
 
 @router.delete("/trips/{trip_id}/items", status_code=status.HTTP_204_NO_CONTENT)
 def delete_items(trip_id: ItemId, db: DbSession, user: CurrentUser):
-    get_trip(db, user, trip_id).items = []
+    trip = get_trip(db, user, trip_id)
+    trip.items = []
+    trip.plan_variant = None
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -210,3 +222,13 @@ def accommodation_forecast(
         travel_date,
         booking_date,
     )
+
+
+@router.get("/trips/{trip_id}/price-curve", response_model=PriceCurveOut)
+def trip_price_curve(trip_id: ItemId, db: DbSession, user: CurrentUser):
+    """Прогноз ціни дороги й житла з плану залежно від дати бронювання."""
+    trip = get_trip(db, user, trip_id)
+    check_travel_date("start_date", trip.start_date, date.today())
+    if not trip.items:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Спочатку оберіть план")
+    return PriceCurveOut(series=price_curve(db, trip, date.today()))

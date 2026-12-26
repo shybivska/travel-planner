@@ -111,6 +111,7 @@ erDiagram
         int people
         numeric budget
         json interests
+        varchar plan_variant
         timestamptz created_at
     }
     trip_items {

@@ -57,3 +57,8 @@ class PricePointOut(OutputModel):
     travel_date: date
     booking_date: date
     price: Decimal
+
+
+class InterestOut(OutputModel):
+    code: str
+    label: str
