@@ -1,6 +1,6 @@
 import { session } from './api.js';
 import { destroyCharts } from './charts.js';
-import { ErrorBox, PageLoading } from './components.js';
+import { confirmDialog, ErrorBox, PageLoading } from './components.js';
 import { login, register } from './screens/auth.js';
 import discover from './screens/discover.js';
 import expenses from './screens/expenses.js';
@@ -26,7 +26,12 @@ function renderNav(name, id) {
     + link('#/new', 'Нова', ['new', 'edit', 'variants'].includes(name))
     + link(id && name !== 'new' ? `#/expenses/${id}` : '#/expenses', 'Витрати', name === 'expenses')
     + '<a href="#/login" data-logout>Вийти</a>';
-  nav.querySelector('[data-logout]').onclick = () => session.end();
+  nav.querySelector('[data-logout]').onclick = async (event) => {
+    event.preventDefault(); // перехід лише після підтвердження
+    if (!(await confirmDialog('Ви точно хочете вийти?'))) return;
+    session.end();
+    location.hash = '#/login';
+  };
 }
 
 async function render() {

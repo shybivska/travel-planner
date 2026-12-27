@@ -72,6 +72,18 @@ svg.chart{width:100%;height:auto}
 .expense{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
 .expense b{white-space:nowrap}
 
+/* --- око в полі пароля --- */
+.control{position:relative;display:block}
+.has-eye input{padding-right:52px}
+.has-eye input::-ms-reveal{display:none}
+.eye{position:absolute;top:2px;right:2px;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:none;color:var(--mute);cursor:pointer}
+.eye[aria-pressed=true]{color:var(--accent-dark)}
+
+/* --- вікно підтвердження --- */
+.confirm{width:min(360px,calc(100vw - 32px));padding:24px;border:1px solid var(--line);border-radius:16px;color:var(--ink);text-align:center}
+.confirm::backdrop{background:rgb(20 35 43/45%)}
+.confirm[open]{animation:rise .2s ease-out}
+
 /* --- легкі анімації --- */
 .page>*,.auth>div>*{animation:rise .35s ease-out both}
 .grid>.card{animation:rise .4s ease-out both}

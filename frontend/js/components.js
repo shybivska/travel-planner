@@ -10,9 +10,25 @@ export const todayIso = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
+const EYE = '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+const eyeIcon = (crossed) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">${EYE}${crossed ? '<path d="M4 4l16 16"/>' : ''}</svg>`;
+const eyeButton = '<button type="button" class="eye" data-eye aria-label="Показати пароль" aria-pressed="false">' + eyeIcon(false) + '</button>';
+
+// один обробник на всю сторінку: працює й після перемальовування форм
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-eye]');
+  if (!button) return;
+  const input = button.parentElement.querySelector('input');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  button.setAttribute('aria-pressed', show);
+  button.setAttribute('aria-label', show ? 'Сховати пароль' : 'Показати пароль');
+  button.innerHTML = eyeIcon(show);
+});
+
 export const Field = ({ label, name, type = 'text', value = '', error = '', attrs = '' }) => `
   <label class="field ${error ? 'invalid' : ''}">${label}
-    <input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>
+    <span class="control ${type === 'password' ? 'has-eye' : ''}"><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}>${type === 'password' ? eyeButton : ''}</span>
     ${error ? `<span class="error">${esc(error)}</span>` : ''}
   </label>`;
 
@@ -64,3 +80,20 @@ export const WeatherIcon = (code) => {
   };
   return `<svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#0B7A84" stroke-width="2" stroke-linecap="round" aria-hidden="true">${paths[kind]}</svg>`;
 };
+
+/** Вікно з кнопками «Так» і «Скасувати». Повертає true, якщо натиснуто «Так». */
+export function confirmDialog(question) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'confirm';
+  dialog.innerHTML = `<form method="dialog" class="stack"><h2>${esc(question)}</h2>
+    <div class="row"><button class="btn grow" value="yes">Так</button><button class="btn secondary grow" value="no" autofocus>Скасувати</button></div></form>`;
+  document.body.append(dialog);
+  dialog.showModal();
+  // клавіша Esc закриває вікно без значення, тобто як «Скасувати»
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      resolve(dialog.returnValue === 'yes');
+    });
+  });
+}
