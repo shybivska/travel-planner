@@ -6,7 +6,7 @@ export async function list(ctx) {
   if (!ctx.alive()) return;
   ctx.root.innerHTML = `
     <div class="page stack lg">
-      <div class="row"><div class="grow"><h1>Мої подорожі</h1><p class="muted">Усі поїздки починаються у Львові</p></div><a class="btn" href="#/new">Нова подорож</a></div>
+      <div class="row"><div class="grow"><h1>Мої подорожі</h1><p class="muted">Усі поїздки починаються у Львові</p></div><a class="btn secondary" href="#/discover">Куди поїхати?</a><a class="btn" href="#/new">Нова подорож</a></div>
       ${trips.length ? `<div class="grid cols-3">${trips.map((t) => `
         <article class="card"><div class="stripe"></div><h2>${esc(t.destination_name)}</h2><b class="muted">${esc(t.title)}</b>
           <p>${shortDate(t.start_date)} – ${shortDate(t.end_date)} · людей: ${t.people}</p>

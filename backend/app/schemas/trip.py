@@ -18,11 +18,9 @@ Budget = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
 Interest = Literal[ACTIVITY_CATEGORIES]
 
 
-class TripData(InputModel):
-    """Повний набір полів подорожі з перевірками між ними."""
+class TripParams(InputModel):
+    """Дати, люди, бюджет та інтереси з перевірками між ними."""
 
-    destination_id: int = Field(ge=1, le=MAX_ID)
-    title: Title
     start_date: date
     end_date: date
     people: int = Field(ge=1, le=MAX_PEOPLE)
@@ -41,6 +39,13 @@ class TripData(InputModel):
         if (self.end_date - self.start_date).days > MAX_TRIP_DAYS:
             raise ValueError(f"Подорож не може тривати понад {MAX_TRIP_DAYS} днів")
         return self
+
+
+class TripData(TripParams):
+    """Повний набір полів подорожі."""
+
+    destination_id: int = Field(ge=1, le=MAX_ID)
+    title: Title
 
 
 class TripUpdate(InputModel):

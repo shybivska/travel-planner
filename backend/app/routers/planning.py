@@ -19,6 +19,9 @@ from app.schemas.planning import (
     PlanOut,
     PriceCurveOut,
     SaveVariantRequest,
+    SuggestionOut,
+    SuggestionsOut,
+    SuggestRequest,
     TripItemOut,
     TripItemsOut,
     VariantOut,
@@ -26,6 +29,7 @@ from app.schemas.planning import (
 from app.services.forecast import MIN_POINTS, PriceModel, evaluate
 from app.services.planner import Plan, load_points, plan_trip, transport_name
 from app.services.price_curve import price_curve
+from app.services.suggestions import explain, search
 from app.services.trips import get_trip, invalid
 
 router = APIRouter(tags=["planning"])
@@ -232,3 +236,25 @@ def trip_price_curve(trip_id: ItemId, db: DbSession, user: CurrentUser):
     if not trip.items:
         raise HTTPException(status.HTTP_409_CONFLICT, "Спочатку оберіть план")
     return PriceCurveOut(series=price_curve(db, trip, date.today()))
+
+
+@router.post("/suggestions", response_model=SuggestionsOut)
+def suggest_destinations(data: SuggestRequest, db: DbSession, user: CurrentUser):
+    """«Куди поїхати?»: напрямки в межах бюджету, найкорисніші першими."""
+    check_travel_date("start_date", data.start_date, date.today())
+    result = search(db, data, data.kind)
+    return SuggestionsOut(
+        message=explain(result),
+        results=[
+            SuggestionOut(
+                destination_id=s.destination.id,
+                name=s.destination.name,
+                country=s.destination.country,
+                kind=s.destination.kind,
+                description=s.destination.description,
+                total=s.total,
+                utility=s.utility,
+            )
+            for s in result.suggestions
+        ],
+    )

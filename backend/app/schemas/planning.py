@@ -2,7 +2,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
+from app.models.types import DESTINATION_KINDS
 from app.schemas.common import InputModel, OutputModel
+from app.schemas.trip import TripParams
 from app.services.planner import VARIANTS
 
 VariantName = Literal[tuple(VARIANTS)]
@@ -83,3 +85,22 @@ class CurveSeries(OutputModel):
 
 class PriceCurveOut(OutputModel):
     series: list[CurveSeries]
+
+
+class SuggestRequest(TripParams):
+    kind: Literal["any", *DESTINATION_KINDS] = "any"
+
+
+class SuggestionOut(OutputModel):
+    destination_id: int
+    name: str
+    country: str
+    kind: str
+    description: str
+    total: int
+    utility: float
+
+
+class SuggestionsOut(OutputModel):
+    message: str
+    results: list[SuggestionOut]

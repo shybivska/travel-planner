@@ -95,6 +95,10 @@ def forecast_prices(
     return list(model.predict_many([(d, (d - today).days) for d in dates]))
 
 
+class TripTooShort(LookupError):
+    """Жоден транспорт не вміщується в тривалість подорожі."""
+
+
 def fits_trip(duration_minutes: int, days: int) -> bool:
     """Чи фізично можливо встигнути з'їздити цим транспортом."""
     return 2 * duration_minutes <= MAX_TRAVEL_SHARE * days * 24 * 60
@@ -116,7 +120,7 @@ def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
     if transports:
         transports = [t for t in transports if fits_trip(t.duration_minutes, days)]
         if not transports:
-            raise LookupError(TOO_SHORT_MESSAGE)
+            raise TripTooShort(TOO_SHORT_MESSAGE)
     fastest = min((t.duration_minutes for t in transports), default=0)
     group = []
     for t in transports:

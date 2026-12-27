@@ -2,6 +2,7 @@ import { session } from './api.js';
 import { destroyCharts } from './charts.js';
 import { ErrorBox, PageLoading } from './components.js';
 import { login, register } from './screens/auth.js';
+import discover from './screens/discover.js';
 import expenses from './screens/expenses.js';
 import live from './screens/live.js';
 import trip from './screens/trip.js';
@@ -9,7 +10,7 @@ import { edit, list } from './screens/trips.js';
 import variants from './screens/variants.js';
 
 const PUBLIC = { login, register };
-const PRIVATE = { trips: list, new: edit, edit, variants, trip, live, expenses };
+const PRIVATE = { discover, trips: list, new: edit, edit, variants, trip, live, expenses };
 const NEEDS_ID = ['edit', 'variants', 'trip', 'live'];
 
 const root = document.getElementById('app');
@@ -21,6 +22,7 @@ function renderNav(name, id) {
   const link = (href, text, active) => `<a href="${href}" ${active ? 'aria-current="page"' : ''}>${text}</a>`;
   nav.innerHTML = '<span class="logo">Мандри · Зі Львова</span>'
     + link('#/trips', 'Подорожі', ['trips', 'trip', 'live'].includes(name))
+    + link('#/discover', 'Куди поїхати?', name === 'discover')
     + link('#/new', 'Нова', ['new', 'edit', 'variants'].includes(name))
     + link(id && name !== 'new' ? `#/expenses/${id}` : '#/expenses', 'Витрати', name === 'expenses')
     + '<a href="#/login" data-logout>Вийти</a>';
