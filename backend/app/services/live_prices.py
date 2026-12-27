@@ -29,6 +29,11 @@ AIRPORTS = {
     "Варна": "VAR",
     "Стамбул": "IST,SAW",
     "Анталія": "AYT",
+    "Бургас": "BOJ",
+    "Спліт": "SPU",
+    "Інсбрук": "INN",
+    "Відень": "VIE",
+    "Рим": "FCO,CIA",
 }
 HOTEL_QUERIES = {
     "Київ": "Kyiv",
@@ -40,6 +45,15 @@ HOTEL_QUERIES = {
     "Варна": "Varna",
     "Стамбул": "Istanbul",
     "Анталія": "Antalya",
+    "Затока": "Zatoka Odesa",
+    "Бургас": "Burgas",
+    "Спліт": "Split",
+    "Буковель": "Bukovel",
+    "Закопане": "Zakopane",
+    "Інсбрук": "Innsbruck",
+    "Чернівці": "Chernivtsi",
+    "Відень": "Vienna",
+    "Рим": "Rome",
 }
 
 
