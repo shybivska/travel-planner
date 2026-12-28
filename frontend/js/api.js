@@ -65,3 +65,13 @@ export async function api(path, { method = 'GET', body, form, file, blob = false
   const message = typeof data?.detail === 'string' ? data.detail : `Помилка сервера (${response.status})`;
   throw new ApiError(response.status, message, fields);
 }
+
+/** Зберігає файл із сервера: звичайне посилання не передало б токен. */
+export async function download(path, filename) {
+  const url = URL.createObjectURL(await api(path, { blob: true, timeout: 60000 }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000); // браузер має встигнути зчитати файл
+}

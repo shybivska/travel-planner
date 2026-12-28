@@ -1,18 +1,28 @@
 // Блок «Екскурсії в цьому напрямку» та вікно однієї екскурсії.
 import { api } from './api.js';
 import { Alert, busy, esc, KV, money } from './components.js';
+import { tourList } from './lists.js';
+import { bindList, ListTools } from './listtools.js';
 import { loadPhotos, Photos } from './photos.js';
+
+/** Екскурсії напрямку разом із назвами категорій для фільтра. */
+export async function loadTours(tripId) {
+  const [data, interests] = await Promise.all([api(`/trips/${tripId}/tours`), api('/interests')]);
+  return { ...data, labels: Object.fromEntries(interests.map((i) => [i.code, i.label])) };
+}
+const published = (data) => data.tours.filter((t) => t.available);
 
 /** Назва, яку можна натиснути, щоб відкрити вікно екскурсії. */
 export const TourLink = (id, name) => `<button type="button" class="tour-link" data-tour="${id}">${esc(name)}</button>`;
 
 export const ToursBlock = (data) => `
   <section class="card no-print"><h2>Екскурсії в цьому напрямку</h2>
-    ${data.tours.filter((t) => t.available).map((t) => `<div class="kv"><span>${TourLink(t.id, t.name)}${t.in_plan ? ' <span class="badge status-approved">у плані</span>' : ''}</span><b>${money(t.price)}</b></div>`).join('') || '<p class="muted">Поки що немає схвалених екскурсій.</p>'}
+    ${published(data).length ? `${ListTools('tours')}<div data-rows="tours">${published(data).map((t) => `<div class="kv" data-row="${t.id}"><span>${TourLink(t.id, t.name)}${t.in_plan ? ' <span class="badge status-approved">у плані</span>' : ''}</span><b>${money(t.price)}</b></div>`).join('')}</div>` : '<p class="muted">Схвалених екскурсій немає.</p>'}
     <p class="small muted">Ціна за особу. Натисніть на назву, щоб побачити опис і фото.</p></section>`;
 
 /** Підключає всі назви на екрані; після зміни плану екран перемальовується. */
 export function bindTours(ctx, tripId, data) {
+  bindList(ctx.root, 'tours', published(data), tourList(published(data), data.labels));
   ctx.root.querySelectorAll('[data-tour]').forEach((button) => {
     const tour = data.tours.find((t) => t.id === Number(button.dataset.tour));
     if (tour) button.onclick = () => openTour(ctx, tripId, data.has_plan, tour);

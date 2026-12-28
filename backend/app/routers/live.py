@@ -1,4 +1,4 @@
-"""Живі ціни. Платний запит робить лише POST (кнопка користувача)."""
+"""Живі ціни. Платний запит робить лише POST (відкриття сторінки «Живі ціни»)."""
 
 from datetime import date
 
@@ -37,5 +37,5 @@ def read_prices(trip_id: ItemId, db: DbSession, user: CurrentUser):
 
 @router.post("/live", response_model=PricesOut)
 def request_live_prices(trip_id: ItemId, db: DbSession, user: CurrentUser):
-    """Кнопка «Показати живі ціни»: до 2 запитів SerpApi, якщо немає кешу."""
+    """Сторінка «Живі ціни»: до 2 запитів SerpApi, якщо немає свіжого кешу."""
     return prices(db, get_trip(db, user, trip_id), refresh=True)

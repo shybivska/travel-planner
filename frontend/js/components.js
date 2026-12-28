@@ -56,15 +56,15 @@ export const Empty = (title, text, action = '') => `<div class="card center"><h2
 export const ErrorBox = (error) => `<div class="stack" style="align-items:flex-start">${Alert(error.message)}<button class="btn secondary no-print" data-retry>Спробувати ще раз</button></div>`;
 
 /** Завантажує один блок сторінки: помилка в ньому не ламає решту. */
-export async function section(element, load, render) {
-  element.innerHTML = Loading();
+export async function section(element, load, render, text) {
+  element.innerHTML = Loading(text);
   try {
     const data = await load();
     if (element.isConnected) await render(element, data);
   } catch (error) {
     if (!element.isConnected) return;
     element.innerHTML = ErrorBox(error);
-    element.querySelector('[data-retry]').onclick = () => section(element, load, render);
+    element.querySelector('[data-retry]').onclick = () => section(element, load, render, text);
   }
 }
 

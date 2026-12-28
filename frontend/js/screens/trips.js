@@ -1,5 +1,7 @@
 import { api } from '../api.js';
 import { Alert, busy, Empty, esc, Field, KV, money, Select, shortDate, todayIso } from '../components.js';
+import { tripList } from '../lists.js';
+import { bindList, ListTools } from '../listtools.js';
 
 export async function list(ctx) {
   const trips = await api('/trips');
@@ -7,8 +9,8 @@ export async function list(ctx) {
   ctx.root.innerHTML = `
     <div class="page stack lg">
       <div class="row"><div class="grow"><h1>Мої подорожі</h1><p class="muted">Усі поїздки починаються у Львові</p></div><a class="btn secondary" href="#/discover">Куди поїхати?</a><a class="btn" href="#/new">Нова подорож</a></div>
-      ${trips.length ? `<div class="grid cols-3">${trips.map((t) => `
-        <article class="card"><div class="stripe"></div><h2>${esc(t.destination_name)}</h2><b class="muted">${esc(t.title)}</b>
+      ${trips.length ? `${ListTools('trips')}<div class="grid cols-3" data-rows="trips">${trips.map((t) => `
+        <article class="card" data-row="${t.id}"><div class="stripe"></div><h2>${esc(t.destination_name)}</h2><b class="muted">${esc(t.title)}</b>
           <p>${shortDate(t.start_date)} – ${shortDate(t.end_date)} · людей: ${t.people}</p>
           ${KV('Бюджет', money(t.budget))}${KV('Стан', t.planned_total ? `План: ${money(t.planned_total)}` : 'Очікує вибору')}
           <div class="row"><a class="btn secondary grow" href="#/${t.planned_total ? 'trip' : 'variants'}/${t.id}">Відкрити</a>
@@ -16,6 +18,7 @@ export async function list(ctx) {
       : Empty('Тут ще немає подорожей', 'Задайте напрямок, дати й бюджет, а ми запропонуємо три варіанти.', '<a class="btn" href="#/new">Нова подорож</a>')}
       <div data-error></div>
     </div>`;
+  bindList(ctx.root, 'trips', trips, tripList(todayIso()));
 
   ctx.root.querySelectorAll('[data-delete]').forEach((button) => {
     button.onclick = () => {

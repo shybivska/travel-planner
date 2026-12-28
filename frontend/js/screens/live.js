@@ -1,34 +1,29 @@
 import { api } from '../api.js';
-import { Alert, Badge, busy, Empty, esc, Loading, money, section, shortDate } from '../components.js';
+import { Alert, Badge, Empty, esc, money, section, shortDate } from '../components.js';
 import { kindName, translateKinds } from '../labels.js';
 
 export default async function live(ctx) {
   const [trip, plan] = await Promise.all([api(`/trips/${ctx.id}`), api(`/trips/${ctx.id}/items`)]);
   if (!ctx.alive()) return;
   ctx.root.innerHTML = `<div class="page stack lg"><a href="#/trip/${trip.id}">← До подорожі</a>
-    <div class="row"><div class="grow"><h1>Живі ціни</h1><p class="muted">${esc(trip.destination_name)} · ${shortDate(trip.start_date)} – ${shortDate(trip.end_date)}</p></div>
-      <button class="btn" data-check>Перевірити живі ціни</button></div>
-    <p class="note">Живі ціни лише для порівняння. Додати їх у план не можна. Кнопка може витратити до 2 запитів зі спільного місячного ліміту.</p>
+    <div class="row"><div class="grow"><h1>Живі ціни</h1><p class="muted">${esc(trip.destination_name)} · ${shortDate(trip.start_date)} – ${shortDate(trip.end_date)}</p></div></div>
+    <p class="note">Живі ціни лише для порівняння. Додати їх у план не можна. Якщо цін за останню добу немає, відкриття цієї сторінки витрачає до 2 запитів зі спільного місячного ліміту.</p>
     <div data-error></div><div class="stack lg" data-prices></div></div>`;
 
-  const container = ctx.root.querySelector('[data-prices]');
-  const draw = (element, data) => { element.innerHTML = view(data, plan); };
-  // GET читає лише кеш і базу: платних запитів не робить
-  section(container, () => api(`/trips/${trip.id}/prices`, { timeout: 60000 }), draw);
-
-  const button = ctx.root.querySelector('[data-check]');
-  button.onclick = () => busy(button, async () => {
-    const error = ctx.root.querySelector('[data-error]');
-    error.innerHTML = Loading('Запитуємо живі ціни, це може тривати до хвилини…');
+  // POST бере свіжий кеш, а без нього робить платний запит; ліміт перевіряє сервер
+  const load = async () => {
+    const problem = ctx.root.querySelector('[data-error]');
+    problem.innerHTML = '';
     try {
-      const data = await api(`/trips/${trip.id}/prices/live`, { method: 'POST', timeout: 90000 });
-      if (!ctx.alive()) return;
-      error.innerHTML = '';
-      draw(container, data);
-    } catch (e) {
-      error.innerHTML = Alert(e.message);
+      return await api(`/trips/${trip.id}/prices/live`, { method: 'POST', timeout: 90000 });
+    } catch (error) {
+      const stored = await api(`/trips/${trip.id}/prices`, { timeout: 60000 }); // лише кеш і база
+      problem.innerHTML = Alert(`Живі ціни не отримано: ${error.message}`);
+      return stored;
     }
-  });
+  };
+  section(ctx.root.querySelector('[data-prices]'), load, (element, data) => { element.innerHTML = view(data, plan); },
+    'Запитуємо живі ціни, це може тривати до хвилини…');
 }
 
 function view(data, plan) {
@@ -53,7 +48,7 @@ function view(data, plan) {
   };
 
   const offers = ([, name, group]) => `<section class="card"><div class="row"><h2 class="grow">${name}</h2>${Badge(group.source === 'live')}</div>
-    ${group.note ? `<p class="small muted">${esc(group.note)}</p>` : ''}
+    ${group.note ? `<p class="note">${esc(group.note)}</p>` : ''}
     ${group.fetched_at ? `<p class="small muted">Отримано ${new Date(group.fetched_at).toLocaleString('uk-UA')}</p>` : ''}
     ${group.offers.length ? `<div>${group.offers.map((o) => `<div class="expense"><div><strong>${esc(translateKinds(o.name))}</strong><br><span class="small muted">${details(o)}</span><br>${Badge(o.source === 'live')}</div><b>${money(o.total)}</b></div>`).join('')}</div>`
     : Empty('Пропозицій немає', 'Для цих параметрів нічого порівнювати.')}</section>`;

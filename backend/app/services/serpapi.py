@@ -28,7 +28,7 @@ for name in ("httpx2", "httpcore2"):
     logging.getLogger(name).setLevel(logging.WARNING)
 logger = logging.getLogger("uvicorn.error")
 
-_lock = Lock()  # подвійне натискання не повинно витрачати два запити
+_lock = Lock()  # дві одночасні вкладки не повинні витрачати ліміт двічі
 
 
 class LiveUnavailable(Exception):

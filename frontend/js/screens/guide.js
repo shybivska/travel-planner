@@ -1,5 +1,7 @@
 import { api } from '../api.js';
 import { Alert, busy, confirmDialog, Empty, esc, Field, KV, money, Select, Status, TextArea } from '../components.js';
+import { guideTourList } from '../lists.js';
+import { bindList, ListTools } from '../listtools.js';
 import { loadPhotos, Photos } from '../photos.js';
 
 const MAX_PHOTOS = 5;
@@ -27,7 +29,7 @@ export default async function guide(ctx) {
 
   ctx.root.innerHTML = `<div class="page stack lg">
     <div><h1>Мої екскурсії</h1><p class="muted">Нова або змінена екскурсія потрапляє в плани лише після схвалення модератором. Фото додаються до вже збереженої екскурсії.</p></div>
-    <div class="grid cols-2"><form class="card" novalidate></form><div class="stack" data-list></div></div></div>`;
+    <div class="grid cols-2"><form class="card" novalidate></form><div class="stack">${tours.length ? ListTools('guide') : ''}<div class="stack" data-list data-rows="guide"></div></div></div></div>`;
   const form = ctx.root.querySelector('form');
   const listBox = ctx.root.querySelector('[data-list]');
   let editing = null; // id екскурсії, яку зараз змінюють
@@ -46,7 +48,7 @@ export default async function guide(ctx) {
   };
 
   listBox.innerHTML = tours.length ? tours.map((t) => `
-    <article class="card"><div class="row"><h2 class="grow">${esc(t.name)}</h2>${Status(t.status)}</div>
+    <article class="card" data-row="${t.id}"><div class="row"><h2 class="grow">${esc(t.name)}</h2>${Status(t.status)}</div>
       ${t.status === 'rejected' ? Alert(`Причина відхилення: ${t.reject_reason}`) : ''}
       <p class="multiline">${esc(t.description)}</p>
       ${Photos(t.photo_ids, true)}
@@ -57,6 +59,8 @@ export default async function guide(ctx) {
       ${KV('Напрямок', esc(t.destination_name))}${KV('Категорія', esc(category[t.category]))}${KV('Ціна', money(t.price))}${KV('Тривалість', `${t.duration_hours} год`)}
       <div class="row"><button class="btn secondary" data-edit="${t.id}">Змінити</button><button class="btn link danger" data-delete="${t.id}">Видалити</button></div></article>`).join('')
     : Empty('Екскурсій ще немає', 'Заповніть форму, щоб додати першу.');
+
+  if (tours.length) bindList(ctx.root, 'guide', tours, guideTourList(category));
 
   const find = (id) => tours.find((t) => t.id === Number(id));
   failure = null;

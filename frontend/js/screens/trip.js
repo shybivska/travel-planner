@@ -1,12 +1,12 @@
-import { api } from '../api.js';
+import { api, download } from '../api.js';
 import { donut, priceCurve } from '../charts.js';
-import { dayName, esc, KV, money, section, shortDate, WeatherIcon } from '../components.js';
+import { Alert, busy, dayName, esc, KV, money, section, shortDate, WeatherIcon } from '../components.js';
 import { CATEGORIES, itemName, translateKinds, VARIANTS } from '../labels.js';
 import { loadPhotos, Photos } from '../photos.js';
-import { bindTours, TourLink, ToursBlock } from '../tours.js';
+import { bindTours, loadTours, TourLink, ToursBlock } from '../tours.js';
 
 export default async function tripScreen(ctx) {
-  const [trip, plan, tours] = await Promise.all([api(`/trips/${ctx.id}`), api(`/trips/${ctx.id}/items`), api(`/trips/${ctx.id}/tours`)]);
+  const [trip, plan, tours] = await Promise.all([api(`/trips/${ctx.id}`), api(`/trips/${ctx.id}/items`), loadTours(ctx.id)]);
   if (!ctx.alive()) return;
   if (!plan.items.length) { location.replace(`#/variants/${trip.id}`); return; }
 
@@ -20,7 +20,7 @@ export default async function tripScreen(ctx) {
   ctx.root.innerHTML = `<div class="page stack lg">
     <div class="row"><div class="grow"><h1>${esc(trip.title)}</h1><p class="muted">${esc(trip.destination_name)} · ${shortDate(trip.start_date)} – ${shortDate(trip.end_date)} · людей: ${trip.people}</p></div>
       <a class="btn secondary no-print" href="#/variants/${trip.id}">Інший варіант</a><a class="btn secondary no-print" href="#/live/${trip.id}">Живі ціни</a>
-      <a class="btn secondary no-print" href="#/expenses/${trip.id}">Витрати</a><button class="btn no-print" data-pdf disabled>Завантажити PDF</button></div>
+      <a class="btn secondary no-print" href="#/expenses/${trip.id}">Витрати</a><button class="btn no-print" data-pdf>Завантажити PDF</button></div><div data-error></div>
     <div class="grid cols-2">
       <section class="card"><h2>Обраний план${trip.plan_variant ? `: ${VARIANTS[trip.plan_variant]}` : ''}</h2>
         ${plan.items.map((i) => KV(`${i.category === 'activity' ? TourLink(i.item_id, i.name) : esc(itemName(i))}<br><small>${money(i.unit_price)} × ${i.quantity}</small>`, money(i.total)) + Photos(i.photo_ids)).join('')}
@@ -34,17 +34,23 @@ export default async function tripScreen(ctx) {
     <section class="card"><h2>Погода по днях</h2><div class="stack" data-weather></div></section></div>`;
 
   donut(ctx.root.querySelector('.donut canvas'), sums);
-  const pictures = loadPhotos(ctx.root);
+  loadPhotos(ctx.root);
   bindTours(ctx, trip.id, tours);
 
   const at = (name) => ctx.root.querySelector(`[data-${name}]`);
-  const curve = section(at('curve'), () => api(`/trips/${trip.id}/price-curve`, { timeout: 60000 }), drawCurve);
-  const currency = section(at('currency'), () => Promise.all(['EUR', 'PLN'].map((code) => api(`/currency/convert?amount=${total.toFixed(2)}&currency=${code}`))), drawCurrency);
-  const weather = section(at('weather'), () => api(`/trips/${trip.id}/weather`, { timeout: 30000 }), drawWeather);
+  section(at('curve'), () => api(`/trips/${trip.id}/price-curve`, { timeout: 60000 }), drawCurve);
+  section(at('currency'), () => Promise.all(['EUR', 'PLN'].map((code) => api(`/currency/convert?amount=${total.toFixed(2)}&currency=${code}`))), drawCurrency);
+  section(at('weather'), () => api(`/trips/${trip.id}/weather`, { timeout: 30000 }), drawWeather);
 
   const button = at('pdf');
-  button.onclick = () => window.print(); // у діалозі друку оберіть «Зберегти як PDF»
-  Promise.allSettled([curve, currency, weather, pictures]).then(() => { button.disabled = false; });
+  button.onclick = () => busy(button, async () => {
+    at('error').innerHTML = '';
+    try {
+      await download(`/trips/${trip.id}/report.pdf`, `Подорож ${trip.destination_name} ${trip.start_date}.pdf`);
+    } catch (error) {
+      at('error').innerHTML = Alert(error.message);
+    }
+  });
 }
 
 function drawCurve(element, data) {

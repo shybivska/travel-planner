@@ -125,7 +125,7 @@ def test_get_never_spends_searches(client, services, trip):
     assert all(o["label"] == "тестові дані" for o in body["hotels"]["offers"])
 
 
-def test_button_gets_live_prices_in_hryvnias(client, services, trip):
+def test_page_gets_live_prices_in_hryvnias(client, services, trip):
     url, headers = trip
     body = client.post(f"{url}/live", headers=headers).json()
     assert sources(body) == ("live", "live")
@@ -197,6 +197,27 @@ def test_errors_fall_back_to_database(client, db, services, trip, response):
     assert sources(result.json()) == ("test", "test")
     assert result.json()["transport"]["offers"] and result.json()["hotels"]["offers"]
     assert db.scalar(select(func.count()).select_from(LivePriceCache)) == 0
+
+
+def test_reason_of_failure_is_explained(client, services, trip):
+    services.serp = lambda _: httpx2.Response(500, text="oops")
+    url, headers = trip
+    body = client.post(f"{url}/live", headers=headers).json()
+    for part in ("transport", "hotels"):
+        assert body[part]["note"] == "Сервіс живих цін тимчасово недоступний"
+        assert body[part]["label"] == "тестові дані"
+
+
+def test_other_screens_do_not_spend_searches(client, services, db, trip):
+    """Ліміт витрачає лише POST сторінки «Живі ціни»."""
+    url, headers = trip
+    base = url.removesuffix("/prices")
+    assert client.post(f"{base}/optimize", headers=headers).status_code == 200
+    client.put(f"{base}/items", json={"variant": "economy"}, headers=headers)
+    for path in ("", "/items", "/tours", "/price-curve", "/prices", "/expenses", "/report.pdf", "/expenses.csv"):
+        client.get(base + path, headers=headers)
+    assert services.searches == []
+    assert db.scalar(select(func.count()).select_from(SerpApiRequest)) == 0
 
 
 def test_empty_result_is_cached(client, services, trip):

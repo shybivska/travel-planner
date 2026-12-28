@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { Alert, busy, confirmDialog, ErrorBox, esc, KV, Loading, money, shortDate } from '../components.js';
 import { CATEGORIES, itemName, VARIANTS } from '../labels.js';
-import { bindTours, TourLink, ToursBlock } from '../tours.js';
+import { bindTours, loadTours, TourLink, ToursBlock } from '../tours.js';
 
 export default async function variants(ctx) {
   const trip = await api(`/trips/${ctx.id}`);
@@ -18,7 +18,7 @@ export default async function variants(ctx) {
     ctx.root.querySelector('[data-retry]').onclick = ctx.reload;
     return;
   }
-  const [tours, saved] = await Promise.all([api(`/trips/${trip.id}/tours`), api(`/trips/${trip.id}/items`)]);
+  const [tours, saved] = await Promise.all([loadTours(trip.id), api(`/trips/${trip.id}/items`)]);
   if (!ctx.alive()) return;
   const manual = saved.items.filter((i) => i.manual).map((i) => i.name);
 

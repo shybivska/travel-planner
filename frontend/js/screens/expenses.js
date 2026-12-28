@@ -1,6 +1,8 @@
-import { api } from '../api.js';
+import { api, download } from '../api.js';
 import { Alert, busy, Empty, esc, exactMoney, Field, Select, shortDate, todayIso } from '../components.js';
 import { EXPENSE_CATEGORIES } from '../labels.js';
+import { expenseList } from '../lists.js';
+import { bindList, ListTools } from '../listtools.js';
 
 export default async function expenses(ctx) {
   if (!ctx.id) return pickTrip(ctx);
@@ -29,8 +31,10 @@ function draw(ctx, { base, trip, plan, rows }, editing = null, errors = {}, valu
   const nameOf = (key) => EXPENSE_CATEGORIES.find((c) => c.key === key)?.name ?? key;
   const current = values ?? (editing ? { ...editing, amount: Number(editing.amount) } : { category: 'transport', amount: '', spent_on: todayIso(), note: '' });
 
+  const listKey = `expenses-${trip.id}`;
+
   ctx.root.innerHTML = `<div class="page stack lg"><div class="row"><div class="grow"><h1>Витрати</h1><p class="muted">${esc(trip.title)} · ${esc(trip.destination_name)}</p></div>
-      <a class="btn secondary" href="#/${hasPlan ? 'trip' : 'variants'}/${trip.id}">До подорожі</a></div>
+      <a class="btn secondary" href="#/${hasPlan ? 'trip' : 'variants'}/${trip.id}">До подорожі</a>${rows.length ? '<button class="btn secondary" data-csv>Завантажити CSV</button>' : ''}</div><div data-error></div>
     <div class="grid cols-3">${[['План', hasPlan ? exactMoney(plan.total) : '—'], ['Факт', exactMoney(spent)], ['Залишок плану', hasPlan ? exactMoney(Number(plan.total) - spent) : '—']].map(([k, v]) => `<div class="card"><span class="muted">${k}</span><h1>${v}</h1></div>`).join('')}</div>
     <div class="grid cols-3">
       <form class="card" novalidate><h2>${editing ? 'Змінити витрату' : 'Додати витрату'}</h2>${Alert(errors.form)}
@@ -39,12 +43,25 @@ function draw(ctx, { base, trip, plan, rows }, editing = null, errors = {}, valu
         ${Field({ label: 'Дата', name: 'spent_on', type: 'date', value: current.spent_on, error: errors.spent_on, attrs: `max="${todayIso()}"` })}
         ${Field({ label: 'Опис', name: 'note', value: current.note, error: errors.note, attrs: 'maxlength="255"' })}
         <button class="btn">${editing ? 'Зберегти' : 'Додати'}</button>${editing ? '<button type="button" class="btn secondary" data-cancel>Скасувати</button>' : ''}</form>
-      <section class="card"><h2>Список витрат</h2>${rows.length ? `<div>${rows.map((e) => `<div class="expense"><div>${esc(e.note || nameOf(e.category))}<br><small class="muted">${shortDate(e.spent_on)} · ${nameOf(e.category)}</small><br>
+      <section class="card"><h2>Список витрат</h2>${rows.length ? `${ListTools(listKey)}<div data-rows="${listKey}">${rows.map((e) => `<div class="expense" data-row="${e.id}"><div>${esc(e.note || nameOf(e.category))}<br><small class="muted">${shortDate(e.spent_on)} · ${nameOf(e.category)}</small><br>
           <button class="btn link" data-edit="${e.id}">Змінити</button><button class="btn link danger" data-delete="${e.id}">Видалити</button></div><b>${exactMoney(e.amount)}</b></div>`).join('')}</div>` : '<p class="muted">Ще немає витрат.</p>'}</section>
       <section class="card"><h2>План / факт</h2>${hasPlan ? '' : '<p class="small muted">План ще не обрано.</p>'}${EXPENSE_CATEGORIES.map((c) => {
         const over = hasPlan && fact[c.key] > planned[c.key];
         return `<div class="stack" style="gap:6px"><div class="row between"><b>${c.name}</b>${over ? `<span class="error">понад план на ${exactMoney(fact[c.key] - planned[c.key])}</span>` : ''}</div>${bar('План', planned[c.key], '#A9DADC')}${bar('Факт', fact[c.key], over ? '#B3261E' : '#0B7A84')}</div>`;
       }).join('')}</section></div></div>`;
+
+  bindList(ctx.root, listKey, rows, expenseList(), (found) => ` · ${exactMoney(found.reduce((sum, e) => sum + Number(e.amount), 0))}`);
+
+  const csv = ctx.root.querySelector('[data-csv]');
+  if (csv) csv.onclick = () => busy(csv, async () => {
+    const error = ctx.root.querySelector('[data-error]');
+    error.innerHTML = '';
+    try {
+      await download(`${base}.csv`, `Витрати ${trip.destination_name} ${trip.start_date}.csv`);
+    } catch (e) {
+      error.innerHTML = Alert(e.message);
+    }
+  });
 
   const state = { base, trip, plan, rows };
   const refresh = async () => {
