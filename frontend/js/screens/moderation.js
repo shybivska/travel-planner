@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { Alert, busy, Empty, esc, Field, KV, money, Select, Status } from '../components.js';
+import { loadPhotos, Photos } from '../photos.js';
 
 const FILTERS = [['pending', 'На перевірці'], ['approved', 'Схвалені'], ['rejected', 'Відхилені']];
 let filter = 'pending';
@@ -34,11 +35,14 @@ export default async function moderation(ctx) {
     <h2>Екскурсії</h2>
     ${tours.length ? `<div class="grid cols-2">${tours.map((t) => `
       <article class="card"><div class="row"><h2 class="grow">${esc(t.name)}</h2>${Status(t.status)}</div>
-        <p>${esc(t.description)}</p>
+        <p class="multiline">${esc(t.description)}</p>
+        ${Photos(t.photo_ids)}
         ${KV('Гід', esc(t.guide_name))}${KV('Напрямок', esc(t.destination_name))}${KV('Ціна за особу', money(t.price))}${KV('Тривалість', `${t.duration_hours} год`)}
         ${t.reject_reason ? KV('Причина', esc(t.reject_reason)) : ''}${actions('tours', t)}</article>`).join('')}</div>`
     : Empty('Порожньо', 'Екскурсій із таким статусом немає.')}
   </div>`;
+
+  loadPhotos(ctx.root);
 
   ctx.root.querySelector('select[name=filter]').onchange = (event) => {
     filter = event.target.value;

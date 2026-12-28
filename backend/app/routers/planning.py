@@ -104,6 +104,16 @@ def item_name(item: TripItem, relation: str, attribute: str) -> str:
     return getattr(linked, attribute)
 
 
+def plan_photos(item: TripItem) -> list[int]:
+    """Лише схвалені фото наявної екскурсії схваленого гіда."""
+    tour = item.activity
+    if tour is None or tour.guide_id is None or tour.deleted_at is not None:
+        return []
+    if tour.guide.guide_status != "approved":
+        return []
+    return [photo.id for photo in tour.photos if photo.approved]
+
+
 def items_response(trip: Trip) -> TripItemsOut:
     result = []
     for item in sorted(trip.items, key=lambda i: i.id):
@@ -117,6 +127,8 @@ def items_response(trip: Trip) -> TripItemsOut:
                 quantity=item.quantity,
                 unit_price=item.unit_price,
                 total=item.unit_price * item.quantity,
+                photo_ids=plan_photos(item),
+                manual=item.manual,
             )
         )
     return TripItemsOut(total=sum((r.total for r in result), Decimal(0)), items=result)

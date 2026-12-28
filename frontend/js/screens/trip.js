@@ -2,9 +2,11 @@ import { api } from '../api.js';
 import { donut, priceCurve } from '../charts.js';
 import { dayName, esc, KV, money, section, shortDate, WeatherIcon } from '../components.js';
 import { CATEGORIES, itemName, translateKinds, VARIANTS } from '../labels.js';
+import { loadPhotos, Photos } from '../photos.js';
+import { bindTours, TourLink, ToursBlock } from '../tours.js';
 
 export default async function tripScreen(ctx) {
-  const [trip, plan] = await Promise.all([api(`/trips/${ctx.id}`), api(`/trips/${ctx.id}/items`)]);
+  const [trip, plan, tours] = await Promise.all([api(`/trips/${ctx.id}`), api(`/trips/${ctx.id}/items`), api(`/trips/${ctx.id}/tours`)]);
   if (!ctx.alive()) return;
   if (!plan.items.length) { location.replace(`#/variants/${trip.id}`); return; }
 
@@ -21,16 +23,19 @@ export default async function tripScreen(ctx) {
       <a class="btn secondary no-print" href="#/expenses/${trip.id}">Витрати</a><button class="btn no-print" data-pdf disabled>Завантажити PDF</button></div>
     <div class="grid cols-2">
       <section class="card"><h2>Обраний план${trip.plan_variant ? `: ${VARIANTS[trip.plan_variant]}` : ''}</h2>
-        ${plan.items.map((i) => KV(`${esc(itemName(i))}<br><small>${money(i.unit_price)} × ${i.quantity}</small>`, money(i.total))).join('')}
+        ${plan.items.map((i) => KV(`${i.category === 'activity' ? TourLink(i.item_id, i.name) : esc(itemName(i))}<br><small>${money(i.unit_price)} × ${i.quantity}</small>`, money(i.total)) + Photos(i.photo_ids)).join('')}
         ${KV('Разом', money(total), true)}${KV('Бюджет', money(trip.budget))}${KV(rest < 0 ? 'Не вистачає' : 'Залишок', money(Math.abs(rest)))}</section>
       <section class="card"><h2>Бюджет за категоріями</h2><div class="row"><div class="donut"><canvas aria-label="Бюджет за категоріями" role="img"></canvas><b>${money(total)}</b></div><div class="legend stack">
         ${sums.map((c) => `<div class="row"><span class="dot" style="background:${c.color}"></span><span class="grow">${c.name}</span><b>${money(c.value)} · ${total ? Math.round((c.value / total) * 100) : 0}%</b></div>`).join('')}</div></div></section>
       <section class="card"><h2>Прогноз цін</h2><div class="stack" data-curve></div></section>
       <section class="card"><h2>Сума в інших валютах</h2><div class="stack" data-currency></div></section>
     </div>
+    ${ToursBlock(tours)}
     <section class="card"><h2>Погода по днях</h2><div class="stack" data-weather></div></section></div>`;
 
   donut(ctx.root.querySelector('.donut canvas'), sums);
+  const pictures = loadPhotos(ctx.root);
+  bindTours(ctx, trip.id, tours);
 
   const at = (name) => ctx.root.querySelector(`[data-${name}]`);
   const curve = section(at('curve'), () => api(`/trips/${trip.id}/price-curve`, { timeout: 60000 }), drawCurve);
@@ -39,7 +44,7 @@ export default async function tripScreen(ctx) {
 
   const button = at('pdf');
   button.onclick = () => window.print(); // у діалозі друку оберіть «Зберегти як PDF»
-  Promise.allSettled([curve, currency, weather]).then(() => { button.disabled = false; });
+  Promise.allSettled([curve, currency, weather, pictures]).then(() => { button.disabled = false; });
 }
 
 function drawCurve(element, data) {

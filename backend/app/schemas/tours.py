@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from app.dependencies import MAX_ID
 from app.models.types import ACTIVITY_CATEGORIES
@@ -24,6 +24,14 @@ class TourData(InputModel):
     duration_hours: int = Field(ge=1, le=72)
     description: Description
 
+    @field_validator("description", mode="before")
+    @classmethod
+    def unify_line_breaks(cls, value):
+        # переноси рядків зберігаються, але в одному вигляді
+        if isinstance(value, str):
+            return value.replace("\r\n", "\n").replace("\r", "\n")
+        return value
+
 
 class TourOut(OutputModel):
     id: int
@@ -37,6 +45,7 @@ class TourOut(OutputModel):
     status: str
     reject_reason: str | None
     revision: int
+    photo_ids: list[int]
 
 
 class ModeratedTourOut(TourOut):

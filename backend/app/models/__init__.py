@@ -3,6 +3,7 @@
 from app.models.catalog import (
     Accommodation,
     Activity,
+    ActivityPhoto,
     Destination,
     FoodOption,
     TransportOption,
@@ -15,6 +16,7 @@ from app.models.user import User
 __all__ = [
     "Accommodation",
     "Activity",
+    "ActivityPhoto",
     "Destination",
     "Expense",
     "FoodOption",

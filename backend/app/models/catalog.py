@@ -197,6 +197,14 @@ class Activity(Base):
     destination: Mapped[Destination] = relationship(back_populates="activities")
     guide: Mapped["User | None"] = relationship()
 
+    photos: Mapped[list["ActivityPhoto"]] = relationship(
+        back_populates="activity", order_by="ActivityPhoto.id", **CHILD
+    )
+
+    @property
+    def photo_ids(self) -> list[int]:
+        return [photo.id for photo in self.photos]
+
     @property
     def destination_name(self) -> str:
         return self.destination.name
@@ -204,3 +212,17 @@ class Activity(Base):
     @property
     def guide_name(self) -> str:
         return self.guide.full_name or self.guide.email
+
+
+class ActivityPhoto(Base):
+    __tablename__ = "activity_photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    activity_id: Mapped[int] = mapped_column(
+        ForeignKey("activities.id", ondelete="CASCADE"), index=True
+    )
+    filename: Mapped[str] = mapped_column(String(50), unique=True)  # випадкове
+    # чи бачив це фото модератор і схвалив: лише такі потрапляють у плани
+    approved: Mapped[bool] = mapped_column(default=False, server_default="false")
+
+    activity: Mapped[Activity] = relationship(back_populates="photos")

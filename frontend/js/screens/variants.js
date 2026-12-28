@@ -1,6 +1,7 @@
 import { api } from '../api.js';
-import { Alert, busy, ErrorBox, esc, KV, Loading, money, shortDate } from '../components.js';
+import { Alert, busy, confirmDialog, ErrorBox, esc, KV, Loading, money, shortDate } from '../components.js';
 import { CATEGORIES, itemName, VARIANTS } from '../labels.js';
+import { bindTours, TourLink, ToursBlock } from '../tours.js';
 
 export default async function variants(ctx) {
   const trip = await api(`/trips/${ctx.id}`);
@@ -17,12 +18,15 @@ export default async function variants(ctx) {
     ctx.root.querySelector('[data-retry]').onclick = ctx.reload;
     return;
   }
+  const [tours, saved] = await Promise.all([api(`/trips/${trip.id}/tours`), api(`/trips/${trip.id}/items`)]);
   if (!ctx.alive()) return;
+  const manual = saved.items.filter((i) => i.manual).map((i) => i.name);
 
   if (!plan.feasible) {
     ctx.root.innerHTML = `<div class="page narrow stack lg">${head}<div class="card"><h1 style="color:var(--red)">Бюджету не вистачає</h1>
       ${KV('Ваш бюджет', money(plan.budget))}${KV('Мінімальна сума', money(plan.min_required), true)}${KV('Не вистачає', money(plan.shortfall))}
-      <div class="row"><a class="btn" href="#/edit/${trip.id}">Змінити бюджет</a><a class="btn secondary" href="#/trips">Мої подорожі</a></div></div></div>`;
+      <div class="row"><a class="btn" href="#/edit/${trip.id}">Змінити бюджет</a><a class="btn secondary" href="#/trips">Мої подорожі</a></div></div>${ToursBlock(tours)}</div>`;
+    bindTours(ctx, trip.id, tours);
     return;
   }
 
@@ -30,7 +34,7 @@ export default async function variants(ctx) {
     const items = variant.items.filter((i) => i.category === category.key);
     if (!items.length) return '';
     const sum = items.reduce((total, i) => total + i.total, 0);
-    return `<div>${KV(`<strong>${category.name}</strong>`, money(sum))}${items.map((i) => `<p class="small muted">${esc(itemName(i))} · ${money(i.unit_price)} × ${i.quantity}</p>`).join('')}</div>`;
+    return `<div>${KV(`<strong>${category.name}</strong>`, money(sum))}${items.map((i) => `<p class="small muted">${i.category === 'activity' ? TourLink(i.item_id, i.name) : esc(itemName(i))} · ${money(i.unit_price)} × ${i.quantity}</p>`).join('')}</div>`;
   };
 
   ctx.root.innerHTML = `<div class="page stack lg">${head}<div data-error></div><div class="grid cols-3">${plan.variants.map((v) => `
@@ -38,10 +42,12 @@ export default async function variants(ctx) {
       ${CATEGORIES.map((c) => block(v, c)).join('')}
       ${KV('Сума', money(v.total), true)}${KV('Залишок', money(v.remaining))}${KV('Оцінка корисності', Math.round(v.utility * 10) / 10)}
       <button class="btn ${v.name === 'balanced' ? '' : 'secondary'}" data-variant="${v.name}">Обрати</button></article>`).join('')}</div>
-    <p class="small muted">Ціни житла й транспорту спрогнозовано за історією з тестових даних; харчування та розваги з тестового довідника.</p></div>`;
+    <p class="small muted">Ціни житла й транспорту спрогнозовано за історією з тестових даних; харчування та розваги з тестового довідника.</p>${ToursBlock(tours)}</div>`;
+  bindTours(ctx, trip.id, tours);
 
   ctx.root.querySelectorAll('[data-variant]').forEach((button) => {
     button.onclick = () => busy(button, async () => {
+      if (manual.length && !(await confirmDialog(`Додані вручну екскурсії зникнуть з плану: ${manual.join(', ')}. Обрати цей варіант?`))) return;
       try {
         await api(`/trips/${trip.id}/items`, { method: 'PUT', body: { variant: button.dataset.variant }, timeout: 60000 });
         location.hash = `#/trip/${trip.id}`;

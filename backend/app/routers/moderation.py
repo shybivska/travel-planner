@@ -63,5 +63,8 @@ def decide_tour(tour_id: ItemId, data: TourDecision, db: DbSession, _: Moderator
             "Гід щойно змінив екскурсію. Оновіть список і перегляньте ще раз",
         )
     apply(tour, "status", data)
+    # схвалення стосується всіх поточних фото; відхилення ховає всі з планів
+    for photo in tour.photos:
+        photo.approved = data.approve
     db.commit()
     return tour

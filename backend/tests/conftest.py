@@ -1,5 +1,8 @@
 """Тести працюють зі справжньою PostgreSQL, але кожен відкочується."""
 
+import tempfile
+from pathlib import Path
+
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
@@ -35,7 +38,10 @@ def mock_external(monkeypatch):
     monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "")
     monkeypatch.setattr(config, "TELEGRAM_CHAT_ID", "")
     monkeypatch.setattr(telegram, "transport", httpx2.MockTransport(offline))
-    yield use
+    # фото тестів пишуться в тимчасову папку, яка одразу видаляється
+    with tempfile.TemporaryDirectory() as folder:
+        monkeypatch.setattr(config, "UPLOAD_DIR", Path(folder) / "uploads")
+        yield use
     external.clear_cache()
 
 

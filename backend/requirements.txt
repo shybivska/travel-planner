@@ -11,6 +11,7 @@ python-multipart
 numpy
 scikit-learn
 httpx2
+Pillow
 
 # тести
 pytest

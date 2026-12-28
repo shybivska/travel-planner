@@ -1,6 +1,7 @@
 import { api, session } from './api.js';
 import { destroyCharts } from './charts.js';
 import { confirmDialog, ErrorBox, PageLoading } from './components.js';
+import { releasePhotos } from './photos.js';
 import { login, register } from './screens/auth.js';
 import discover from './screens/discover.js';
 import expenses from './screens/expenses.js';
@@ -57,7 +58,9 @@ async function render() {
   if (name in PRIVATE && !session.token) return location.replace('#/login');
   if (NEEDS_ID.includes(name) && !/^\d+$/.test(id ?? '')) return location.replace('#/trips');
 
+  document.querySelectorAll('dialog').forEach((dialog) => dialog.close());
   destroyCharts();
+  releasePhotos();
   renderNav(name, id, me?.token === session.token ? me.role : undefined);
   const ctx = { root, id: name === 'new' ? null : id, alive: () => current === version, reload: render };
   if (name in PRIVATE) {

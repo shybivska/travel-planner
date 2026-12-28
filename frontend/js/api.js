@@ -32,24 +32,26 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, form, timeout = 20000 } = {}) {
+export async function api(path, { method = 'GET', body, form, file, blob = false, timeout = 20000 } = {}) {
   const headers = {};
   const token = session.token;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body) headers['Content-Type'] = 'application/json';
+  if (file) headers['Content-Type'] = file.type || 'application/octet-stream';
 
   let response;
   try {
     response = await fetch(`${API_URL}/api${path}`, {
       method,
       headers,
-      body: form ? new URLSearchParams(form) : body && JSON.stringify(body),
+      body: file ?? (form ? new URLSearchParams(form) : body && JSON.stringify(body)),
       signal: AbortSignal.timeout(timeout),
     });
   } catch {
     throw new ApiError(0, 'Сервер недоступний. Перевірте, чи запущений бекенд, і спробуйте ще раз.');
   }
   if (response.status === 204) return null;
+  if (blob && response.ok) return response.blob();
 
   const data = await response.json().catch(() => null);
   if (response.ok) return data;

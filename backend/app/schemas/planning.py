@@ -49,6 +49,8 @@ class TripItemOut(OutputModel):
     quantity: int
     unit_price: Decimal
     total: Decimal
+    photo_ids: list[int] = []
+    manual: bool = False
 
 
 class TripItemsOut(OutputModel):
@@ -104,3 +106,21 @@ class SuggestionOut(OutputModel):
 class SuggestionsOut(OutputModel):
     message: str
     results: list[SuggestionOut]
+
+
+class TripTourOut(OutputModel):
+    id: int
+    name: str
+    category: str
+    price: int  # за особу; для екскурсії з плану ціна на момент додавання
+    duration_hours: int
+    description: str
+    guide_name: str | None  # None: тестові дані без гіда
+    photo_ids: list[int]
+    in_plan: bool
+    available: bool  # чи опублікована зараз
+
+
+class TripToursOut(OutputModel):
+    has_plan: bool
+    tours: list[TripTourOut]

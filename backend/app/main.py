@@ -14,7 +14,9 @@ from app.routers import (
     health,
     live,
     moderation,
+    photos,
     planning,
+    trip_tours,
     trips,
 )
 
@@ -40,5 +42,7 @@ for module in (
     live,
     guide,
     moderation,
+    photos,
+    trip_tours,
 ):
     app.include_router(module.router, prefix="/api")
