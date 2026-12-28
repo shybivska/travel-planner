@@ -11,6 +11,8 @@ Money = Annotated[Decimal, mapped_column(Numeric(10, 2))]
 TotalMoney = Annotated[Decimal, mapped_column(Numeric(12, 2))]
 Rating = Annotated[Decimal, mapped_column(Numeric(2, 1))]
 
+ROLES = ("user", "guide", "moderator")
+REVIEW_STATUSES = ("pending", "approved", "rejected")  # модерація
 DESTINATION_KINDS = ("sea", "mountains", "city")
 TRANSPORT_KINDS = ("plane", "train", "bus")
 GROUND_KINDS = ("train", "bus")

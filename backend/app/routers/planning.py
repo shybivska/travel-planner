@@ -113,7 +113,7 @@ def items_response(trip: Trip) -> TripItemsOut:
                 id=item.id,
                 category=item.category,
                 item_id=getattr(item, ID_COLUMNS[item.category]),
-                name=item_name(item, relation, name_attribute),
+                name=item.name or item_name(item, relation, name_attribute),
                 quantity=item.quantity,
                 unit_price=item.unit_price,
                 total=item.unit_price * item.quantity,
@@ -140,6 +140,7 @@ def save_variant(
             category=item.category,
             quantity=item.quantity,
             unit_price=Decimal(item.unit_price),
+            name=item.name if item.category == "activity" else None,
             **{ID_COLUMNS[item.category]: item.item_id},
         )
         for item in variant.items

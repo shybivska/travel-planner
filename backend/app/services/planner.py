@@ -10,11 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Accommodation,
-    Activity,
     FoodOption,
     PriceHistory,
     TransportOption,
 )
+from app.services.activities import published
 from app.services.forecast import MIN_POINTS, Point, PriceModel
 from app.services.knapsack import Knapsack, Option
 
@@ -186,7 +186,7 @@ def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
         ]
     )
 
-    for a in rows(db, Activity, trip.destination_id):
+    for a in published(db, trip.destination_id):
         bonus = 1 + INTEREST_BONUS * (a.category in trip.interests)
         item = Item(
             "activity",

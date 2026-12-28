@@ -5,7 +5,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import CORS_ORIGINS
 from app.errors import register_error_handlers
-from app.routers import auth, catalog, expenses, external, health, live, planning, trips
+from app.routers import (
+    auth,
+    catalog,
+    expenses,
+    external,
+    guide,
+    health,
+    live,
+    moderation,
+    planning,
+    trips,
+)
 
 app = FastAPI(title="Travel Planner API")
 
@@ -18,5 +29,16 @@ app.add_middleware(
 
 register_error_handlers(app)
 
-for module in (health, auth, catalog, trips, expenses, planning, external, live):
+for module in (
+    health,
+    auth,
+    catalog,
+    trips,
+    expenses,
+    planning,
+    external,
+    live,
+    guide,
+    moderation,
+):
     app.include_router(module.router, prefix="/api")

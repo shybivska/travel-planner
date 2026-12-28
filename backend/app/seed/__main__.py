@@ -115,7 +115,7 @@ def seed_destination(db: Session, data: dict) -> None:
         get_or_create(
             db,
             Activity,
-            {**place, "name": name},
+            {**place, "name": name, "guide_id": None},
             {
                 "category": category,
                 "price": money(price),

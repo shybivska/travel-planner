@@ -33,3 +33,31 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def forbidden(message: str) -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, message)
+
+
+# роль читається з бази на кожен запит, а не з токена
+def require_guide(user: CurrentUser) -> User:
+    if user.role != "guide":
+        raise forbidden("Доступно лише гідам")
+    return user
+
+
+def require_approved_guide(user: Annotated[User, Depends(require_guide)]) -> User:
+    if user.guide_status != "approved":
+        raise forbidden("Спочатку модератор має підтвердити вас як гіда")
+    return user
+
+
+def require_moderator(user: CurrentUser) -> User:
+    if user.role != "moderator":
+        raise forbidden("Доступно лише модератору")
+    return user
+
+
+Guide = Annotated[User, Depends(require_guide)]
+ApprovedGuide = Annotated[User, Depends(require_approved_guide)]
+Moderator = Annotated[User, Depends(require_moderator)]

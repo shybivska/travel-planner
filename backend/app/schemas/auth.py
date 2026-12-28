@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import EmailStr, Field, StringConstraints, field_validator
 
@@ -12,6 +12,8 @@ class RegisterRequest(InputModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     full_name: FullName | None = None
+    # модератора призначає лише консольна команда
+    role: Literal["user", "guide"] = "user"
 
     @field_validator("email")
     @classmethod
@@ -31,6 +33,9 @@ class UserOut(OutputModel):
     email: str
     full_name: str | None
     created_at: datetime
+    role: str
+    guide_status: str | None
+    reject_reason: str | None
 
 
 class TokenOut(OutputModel):

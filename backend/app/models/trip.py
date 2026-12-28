@@ -108,6 +108,7 @@ class TripItem(Base):
     activity_id: Mapped[int | None] = item_fk("activities.id")
     quantity: Mapped[int]  # квитки, номеро-ночі, людино-дні тощо
     unit_price: Mapped[Money]  # ціна на момент збереження подорожі
+    name: Mapped[str | None] = mapped_column(String(150))  # назва екскурсії тоді ж
 
     trip: Mapped[Trip] = relationship(back_populates="items")
     transport_option: Mapped["TransportOption | None"] = relationship()

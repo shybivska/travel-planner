@@ -1,14 +1,18 @@
 """Довідники: напрямки та все, з чого складається подорож."""
 
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
+    DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,6 +23,7 @@ from app.models.types import (
     DESTINATION_KINDS,
     FOOD_LEVELS,
     GROUND_KINDS,
+    REVIEW_STATUSES,
     TRANSFER_CITIES,
     TRANSPORT_KINDS,
     Money,
@@ -152,7 +157,17 @@ class FoodOption(Base):
 class Activity(Base):
     __tablename__ = "activities"
     __table_args__ = (
-        UniqueConstraint("destination_id", "name"),
+        # однакові назви дозволені різним гідам; видалені не заважають новим
+        Index(
+            "ix_activities_unique_name",
+            "destination_id",
+            "name",
+            "guide_id",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
+        CheckConstraint(one_of("status", REVIEW_STATUSES), name="status"),
         CheckConstraint(one_of("category", ACTIVITY_CATEGORIES), name="category"),
         CheckConstraint("price >= 0", name="price_non_negative"),
         CheckConstraint("duration_hours > 0", name="duration_positive"),
@@ -167,4 +182,25 @@ class Activity(Base):
     duration_hours: Mapped[int]
     rating: Mapped[Rating]
 
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # None: розвага з тестових даних, не належить жодному гіду
+    guide_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(20), default="approved", server_default="approved"
+    )
+    reject_reason: Mapped[str | None] = mapped_column(String(500))
+    revision: Mapped[int] = mapped_column(default=1, server_default="1")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     destination: Mapped[Destination] = relationship(back_populates="activities")
+    guide: Mapped["User | None"] = relationship()
+
+    @property
+    def destination_name(self) -> str:
+        return self.destination.name
+
+    @property
+    def guide_name(self) -> str:
+        return self.guide.full_name or self.guide.email

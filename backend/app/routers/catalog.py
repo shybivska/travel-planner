@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 from app.dependencies import DbSession, ItemId
 from app.models import (
     Accommodation,
-    Activity,
     Destination,
     FoodOption,
     PriceHistory,
@@ -26,6 +25,7 @@ from app.schemas.catalog import (
     PricePointOut,
     TransportOut,
 )
+from app.services.activities import published
 
 router = APIRouter(tags=["catalog"])
 
@@ -97,7 +97,8 @@ def list_activities(
     db: DbSession,
     category: Literal[ACTIVITY_CATEGORIES] | None = None,
 ):
-    rows = of_destination(db, Activity, destination_id, Activity.name)
+    require(db, Destination, destination_id, "Напрямок")
+    rows = sorted(published(db, destination_id), key=lambda row: row.name)
     return [row for row in rows if category is None or row.category == category]
 
 

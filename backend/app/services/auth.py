@@ -10,9 +10,19 @@ class EmailTaken(Exception):
     pass
 
 
-def register_user(db: Session, email: str, password: str, full_name: str | None) -> User:
+def register_user(
+    db: Session,
+    email: str,
+    password: str,
+    full_name: str | None,
+    role: str = "user",
+) -> User:
     user = User(
-        email=email, password_hash=hash_password(password), full_name=full_name or None
+        email=email,
+        password_hash=hash_password(password),
+        full_name=full_name or None,
+        role=role,
+        guide_status="pending" if role == "guide" else None,
     )
     db.add(user)
     try:
