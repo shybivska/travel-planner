@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app import config
 from app.database import engine, get_db
 from app.main import app
-from app.services import external
+from app.services import external, telegram
 
 
 def offline(request: httpx2.Request) -> httpx2.Response:
@@ -31,6 +31,10 @@ def mock_external(monkeypatch):
     # справжній ключ із .env у тестах не використовується
     monkeypatch.setattr(config, "SERPAPI_KEY", "test-key")
     use(offline)
+    # сповіщення вимкнені та відрізані від мережі, навіть якщо є справжній токен
+    monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setattr(config, "TELEGRAM_CHAT_ID", "")
+    monkeypatch.setattr(telegram, "transport", httpx2.MockTransport(offline))
     yield use
     external.clear_cache()
 

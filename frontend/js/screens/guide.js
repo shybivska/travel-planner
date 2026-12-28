@@ -1,0 +1,93 @@
+import { api } from '../api.js';
+import { Alert, busy, confirmDialog, Empty, esc, Field, KV, money, Select, Status, TextArea } from '../components.js';
+
+const BLANK = { destination_id: '', name: '', category: 'culture', price: '', duration_hours: 2, description: '' };
+
+export default async function guide(ctx) {
+  const me = await api('/auth/me');
+  if (!ctx.alive()) return;
+  if (me.role !== 'guide') { location.replace('#/trips'); return; }
+
+  if (me.guide_status !== 'approved') {
+    const rejected = me.guide_status === 'rejected';
+    ctx.root.innerHTML = `<div class="page narrow stack lg"><h1>Мої екскурсії</h1>${Empty(
+      rejected ? 'Заявку гіда відхилено' : 'Заявка на перевірці',
+      rejected ? `Причина: ${esc(me.reject_reason)}` : 'Додавати екскурсії можна після підтвердження модератором.',
+    )}</div>`;
+    return;
+  }
+
+  const [tours, places, interests] = await Promise.all([api('/guide/tours'), api('/destinations'), api('/interests')]);
+  if (!ctx.alive()) return;
+  const category = Object.fromEntries(interests.map((i) => [i.code, i.label]));
+
+  ctx.root.innerHTML = `<div class="page stack lg">
+    <div><h1>Мої екскурсії</h1><p class="muted">Нова або змінена екскурсія потрапляє в плани лише після схвалення модератором.</p></div>
+    <div class="grid cols-2"><form class="card" novalidate></form><div class="stack" data-list></div></div></div>`;
+  const form = ctx.root.querySelector('form');
+  const listBox = ctx.root.querySelector('[data-list]');
+  let editing = null; // id екскурсії, яку зараз змінюють
+
+  const drawForm = (v, errors = {}) => {
+    form.innerHTML = `<h2>${editing ? 'Зміна екскурсії' : 'Нова екскурсія'}</h2>${Alert(errors.form)}
+      ${Select({ label: 'Напрямок', name: 'destination_id', value: v.destination_id, error: errors.destination_id, options: [['', 'Оберіть напрямок'], ...places.map((p) => [p.id, p.name])] })}
+      ${Field({ label: 'Назва', name: 'name', value: v.name, error: errors.name, attrs: 'maxlength="150"' })}
+      ${Select({ label: 'Категорія', name: 'category', value: v.category, error: errors.category, options: interests.map((i) => [i.code, i.label]) })}
+      ${Field({ label: 'Ціна за особу, грн', name: 'price', type: 'number', value: v.price, error: errors.price, attrs: 'min="0" step="0.01"' })}
+      ${Field({ label: 'Тривалість, годин', name: 'duration_hours', type: 'number', value: v.duration_hours, error: errors.duration_hours, attrs: 'min="1" max="72"' })}
+      ${TextArea({ label: 'Опис', name: 'description', value: v.description, error: errors.description, attrs: 'maxlength="2000"' })}
+      <div class="row"><button class="btn">${editing ? 'Зберегти' : 'Додати'}</button>${editing ? '<button type="button" class="btn secondary" data-cancel>Скасувати</button>' : ''}</div>`;
+    const cancel = form.querySelector('[data-cancel]');
+    if (cancel) cancel.onclick = () => { editing = null; drawForm(BLANK); };
+  };
+
+  listBox.innerHTML = tours.length ? tours.map((t) => `
+    <article class="card"><div class="row"><h2 class="grow">${esc(t.name)}</h2>${Status(t.status)}</div>
+      ${t.status === 'rejected' ? Alert(`Причина відхилення: ${t.reject_reason}`) : ''}
+      <p>${esc(t.description)}</p>
+      ${KV('Напрямок', esc(t.destination_name))}${KV('Категорія', esc(category[t.category]))}${KV('Ціна', money(t.price))}${KV('Тривалість', `${t.duration_hours} год`)}
+      <div class="row"><button class="btn secondary" data-edit="${t.id}">Змінити</button><button class="btn link danger" data-delete="${t.id}">Видалити</button></div></article>`).join('')
+    : Empty('Екскурсій ще немає', 'Заповніть форму, щоб додати першу.');
+
+  const find = (id) => tours.find((t) => t.id === Number(id));
+  listBox.querySelectorAll('[data-edit]').forEach((button) => {
+    button.onclick = () => {
+      const tour = find(button.dataset.edit);
+      editing = tour.id;
+      drawForm({ ...tour, price: Number(tour.price) });
+      form.scrollIntoView({ behavior: 'smooth' });
+    };
+  });
+  listBox.querySelectorAll('[data-delete]').forEach((button) => {
+    button.onclick = async () => {
+      const tour = find(button.dataset.delete);
+      if (!(await confirmDialog(`Видалити екскурсію «${tour.name}»?`))) return;
+      busy(button, async () => {
+        try {
+          await api(`/guide/tours/${tour.id}`, { method: 'DELETE' });
+          ctx.reload();
+        } catch (error) {
+          button.closest('article').insertAdjacentHTML('beforeend', Alert(error.message));
+        }
+      });
+    };
+  });
+
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const entered = Object.fromEntries(new FormData(form));
+    const body = { ...entered };
+    Object.keys(body).forEach((key) => body[key] === '' && delete body[key]);
+    busy(form.querySelector('.btn'), async () => {
+      try {
+        await api(editing ? `/guide/tours/${editing}` : '/guide/tours', { method: editing ? 'PUT' : 'POST', body });
+        ctx.reload();
+      } catch (error) {
+        if (!ctx.alive()) return;
+        drawForm(entered, Object.keys(error.fields).length ? error.fields : { form: error.message });
+      }
+    });
+  };
+
+  drawForm(BLANK);
+}

@@ -36,3 +36,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
 SERPAPI_KEY = os.getenv("SERPAPI_KEY", "").strip()
 SERPAPI_MONTHLY_LIMIT = int(os.getenv("SERPAPI_MONTHLY_LIMIT") or 250)
 SERPAPI_CACHE_HOURS = max(24, int(os.getenv("SERPAPI_CACHE_HOURS") or 24))
+
+# сповіщення модератору: без обох значень нічого не надсилається
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()

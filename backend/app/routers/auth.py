@@ -1,26 +1,35 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.dependencies import CurrentUser, DbSession
 from app.schemas.auth import RegisterRequest, TokenOut, UserOut
 from app.security import create_access_token
 from app.services.auth import EmailTaken, authenticate, register_user
+from app.services.telegram import notify
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
-def register(data: RegisterRequest, db: DbSession):
+def register(data: RegisterRequest, db: DbSession, background: BackgroundTasks):
     try:
-        return register_user(
+        user = register_user(
             db, data.email, data.password, data.full_name, data.role
         )
     except EmailTaken:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Користувач із таким email уже зареєстрований"
         )
+    if user.role == "guide":
+        # надсилається після відповіді, тому реєстрацію не затримує
+        background.add_task(
+            notify,
+            "Новий гід чекає підтвердження\n"
+            f"Ім'я: {user.full_name or 'не вказано'}\nEmail: {user.email}",
+        )
+    return user
 
 
 @router.post("/login", response_model=TokenOut)

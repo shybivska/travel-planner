@@ -38,6 +38,15 @@ export const Select = ({ label, name, options, value = '', error = '' }) => `
     ${error ? `<span class="error">${esc(error)}</span>` : ''}
   </label>`;
 
+export const TextArea = ({ label, name, value = '', error = '', attrs = '' }) => `
+  <label class="field ${error ? 'invalid' : ''}">${label}
+    <textarea name="${name}" rows="4" ${attrs}>${esc(value)}</textarea>
+    ${error ? `<span class="error">${esc(error)}</span>` : ''}
+  </label>`;
+
+const STATUSES = { pending: 'на перевірці', approved: 'схвалено', rejected: 'відхилено' };
+export const Status = (status) => `<span class="badge status-${status}">${STATUSES[status]}</span>`;
+
 export const KV = (key, value, total = false) => `<div class="kv ${total ? 'total' : ''}"><span>${key}</span><b>${value}</b></div>`;
 export const Badge = (live) => `<span class="badge ${live ? 'live' : ''}">${live ? 'жива ціна' : 'тестові дані'}</span>`;
 export const Alert = (message) => (message ? `<div class="alert" role="alert">${esc(message)}</div>` : '');

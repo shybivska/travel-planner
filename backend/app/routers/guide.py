@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.dependencies import ApprovedGuide, DbSession, Guide, ItemId
 from app.models import Activity, Destination, User
 from app.schemas.tours import TourData, TourOut
+from app.services.telegram import notify
 from app.services.trips import invalid, not_found
 
 router = APIRouter(prefix="/guide/tours", tags=["guide"])
@@ -55,6 +56,16 @@ def save(db: Session, tour: Activity, data: TourData) -> Activity:
     return tour
 
 
+def announce(background: BackgroundTasks, tour: Activity, title: str) -> Activity:
+    """Ставить сповіщення в чергу: воно піде вже після відповіді гіду."""
+    background.add_task(
+        notify,
+        f"{title}\n«{tour.name}»\nНапрямок: {tour.destination_name}\n"
+        f"Гід: {tour.guide_name}",
+    )
+    return tour
+
+
 @router.get("", response_model=list[TourOut])
 def list_tours(db: DbSession, guide: Guide):
     query = select(Activity).where(
@@ -64,15 +75,24 @@ def list_tours(db: DbSession, guide: Guide):
 
 
 @router.post("", response_model=TourOut, status_code=status.HTTP_201_CREATED)
-def create_tour(data: TourData, db: DbSession, guide: ApprovedGuide):
-    return save(db, Activity(guide_id=guide.id, rating=DEFAULT_RATING), data)
+def create_tour(
+    data: TourData, db: DbSession, guide: ApprovedGuide, background: BackgroundTasks
+):
+    tour = save(db, Activity(guide_id=guide.id, rating=DEFAULT_RATING), data)
+    return announce(background, tour, "Нова екскурсія на перевірку")
 
 
 @router.put("/{tour_id}", response_model=TourOut)
-def update_tour(tour_id: ItemId, data: TourData, db: DbSession, guide: ApprovedGuide):
+def update_tour(
+    tour_id: ItemId,
+    data: TourData,
+    db: DbSession,
+    guide: ApprovedGuide,
+    background: BackgroundTasks,
+):
     tour = own_tour(db, guide, tour_id)
     tour.revision += 1
-    return save(db, tour, data)
+    return announce(background, save(db, tour, data), "Змінена екскурсія на перевірку")
 
 
 @router.delete("/{tour_id}", status_code=status.HTTP_204_NO_CONTENT)

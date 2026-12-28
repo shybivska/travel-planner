@@ -1,5 +1,5 @@
 import { api, session } from '../api.js';
-import { Alert, busy, esc, Field } from '../components.js';
+import { Alert, busy, esc, Field, Select } from '../components.js';
 
 const fieldsOf = (error) => ({ ...error.fields, email: error.fields.email ?? error.fields.username });
 
@@ -52,7 +52,7 @@ export function login(ctx) {
 export function register(ctx) {
   form(ctx, {
     send: async (d) => {
-      await api('/auth/register', { method: 'POST', body: { email: d.email, password: d.password, full_name: d.full_name } });
+      await api('/auth/register', { method: 'POST', body: { email: d.email, password: d.password, full_name: d.full_name, role: d.role } });
       await signIn(d.email, d.password);
     },
     template: (v, e, message) => `
@@ -62,6 +62,8 @@ export function register(ctx) {
       ${Field({ label: 'Email', name: 'email', type: 'email', value: v.email, error: e.email, attrs: 'autocomplete="username"' })}
       ${Field({ label: 'Пароль', name: 'password', type: 'password', error: e.password, attrs: 'autocomplete="new-password"' })}
       <p class="small muted">Щонайменше 8 символів, літера й цифра.</p>
+      ${Select({ label: 'Тип акаунта', name: 'role', value: v.role ?? 'user', error: e.role, options: [['user', 'Користувач'], ['guide', 'Гід']] })}
+      <p class="small muted">Гід зможе додавати екскурсії після підтвердження модератором.</p>
       <button class="btn">Створити акаунт</button>
       <p class="small">Вже є акаунт? <a href="${esc('#/login')}">Увійти</a></p></form></div>`,
   });

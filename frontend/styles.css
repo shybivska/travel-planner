@@ -17,6 +17,10 @@ h1{font-size:32px;line-height:1.2;margin:0}h2{font-size:19px;margin:0}p{margin:0
 .btn.secondary{background:#fff;color:var(--accent-dark);border-color:#9CCFD3}
 .field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .field input,.field select{height:48px;width:100%;padding:0 14px;border:1px solid #CBD5DA;border-radius:12px;background:#fff;font:500 15px Manrope,system-ui,sans-serif;color:var(--ink)}
+.field textarea{width:100%;padding:12px 14px;border:1px solid #CBD5DA;border-radius:12px;font:500 15px Manrope,system-ui,sans-serif;color:var(--ink);resize:vertical}
+.field.invalid textarea{border-color:var(--red);background:#FFF6F5}
+.badge.status-approved{border:1px solid var(--accent);color:var(--accent-dark)}
+.badge.status-rejected{border:1px solid var(--red);color:var(--red)}
 .field.invalid input{border-color:var(--red);background:#FFF6F5}
 .alert{padding:12px 14px;border-radius:12px;background:#FDECEA;color:#8C1D18;font-weight:600;font-size:14px}
 .note{padding:14px 16px;border-radius:12px;background:var(--soft);color:var(--accent-dark);font-weight:700;font-size:14px}
@@ -53,6 +57,7 @@ svg.chart{width:100%;height:auto}
   .weather{grid-template-columns:repeat(4,minmax(0,1fr))}
   .auth .promo{padding:32px 20px}.auth .promo h1{font-size:28px}
 }
+@media (max-width:480px){.nav{gap:2px;padding:10px 4px}.nav a{font-size:11px;padding:0 1px}}
 @media print{.nav,.no-print{display:none!important}.card{break-inside:avoid}}
 
 /* --- стани завантаження, помилок і порожні стани --- */
