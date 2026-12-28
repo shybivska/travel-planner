@@ -58,12 +58,14 @@ function drawCurve(element, data) {
     element.innerHTML = '<p class="muted">Для обраних варіантів замало історії цін.</p>';
     return;
   }
+  // за 3 дні до поїздки й менше точка одна: порівнювати нічого
+  const charts = data.series.filter((s) => s.points.length > 1);
   element.innerHTML = data.series.map((s) => `
     <div class="stack" style="gap:8px"><b>${esc(translateKinds(s.name))} · ${s.unit}</b>
-      <div class="chart-box"><canvas role="img" aria-label="Прогноз: ${money(s.points[0].price)} зараз"></canvas></div>
+      ${s.points.length > 1 ? `<div class="chart-box"><canvas role="img" aria-label="Прогноз: ${money(s.points[0].price)} зараз"></canvas></div>` : '<p>До поїздки замало днів, щоб порівняти дні бронювання.</p>'}
       <p class="small muted">Забронювати зараз: ≈ ${money(s.points[0].price)}. Середня похибка моделі ${s.mape}%.</p></div>`).join('')
-    + '<p class="small muted">Вісь: день бронювання. Смуга показує можливий розкид. Історія цін тестова, не реальна.</p>';
-  element.querySelectorAll('canvas').forEach((canvas, i) => priceCurve(canvas, data.series[i].points));
+    + `<p class="small muted">${charts.length ? 'Вісь: день бронювання. Смуга показує можливий розкид. ' : ''}Історія цін тестова, не реальна.</p>`;
+  element.querySelectorAll('canvas').forEach((canvas, i) => priceCurve(canvas, charts[i].points));
 }
 
 function drawCurrency(element, answers) {

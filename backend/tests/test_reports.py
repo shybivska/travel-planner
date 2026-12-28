@@ -6,9 +6,12 @@ from decimal import Decimal
 import pytest
 from pypdf import PdfReader
 
-from app.models import Trip
-from app.services.report import money, round_step, safe_cell
+from app.models import Destination, Trip
+from app.services.forecast import PriceModel
+from app.services.price_curve import booking_leads
+from app.services.report import money, round_step, safe_cell, trip_pdf
 
+from tests.test_forecast import points
 from tests.test_roles import auth, make_trip, world  # noqa: F401
 from tests.test_trip_tours import call, saved_plan
 
@@ -56,6 +59,39 @@ def test_pdf_of_past_trip_has_no_forecast(client, db, world):
     text = pdf_text(call(client, world, "GET", f"{trip}/report.pdf"))
     assert "Прогноз ціни" not in text
     assert "Фактичних витрат ще не записано" in text
+
+
+@pytest.mark.parametrize(("days_left", "one_point"), [(0, True), (1, True), (3, True), (4, False)])
+def test_one_point_is_text_instead_of_chart(days_left, one_point):
+    today = date.today()
+    start = today + timedelta(days=days_left)
+    model = PriceModel(points())
+    curve = [
+        {
+            "category": "accommodation",
+            "name": "Готель",
+            "unit": "за номер за ніч",
+            "mape": 2.5,
+            "points": [
+                {
+                    "booking_date": max(start - timedelta(days=lead), today),
+                    "price": 1234.4,
+                    "lower": 1100.0,
+                    "upper": 1300.0,
+                }
+                for lead in booking_leads(model, days_left)
+            ],
+        }
+    ]
+    trip = Trip(
+        title="Т", destination=Destination(name="Рим"), start_date=start, end_date=start,
+        people=1, budget=Decimal(1), expenses=[],
+    )
+    pages = PdfReader(io.BytesIO(trip_pdf(trip, [], curve, today))).pages
+    text = " ".join(" ".join(q.extract_text() for q in pages).replace("\u00a0", " ").split())
+    assert ("До поїздки замало днів, щоб порівняти дні бронювання" in text) is one_point
+    assert ("Забронювати зараз: ≈ 1 234 грн" in text) is one_point
+    assert ("Смуга показує" in text) is not one_point
 
 
 def test_pdf_needs_plan(client, world):

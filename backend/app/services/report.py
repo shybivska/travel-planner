@@ -167,14 +167,14 @@ def plan_fact_chart(planned: dict, spent: dict) -> Drawing:
 
 
 def price_chart(points: list[dict]) -> Drawing:
-    """Прогноз за днем бронювання зі смугою розкиду."""
+    """Прогноз за днем бронювання зі смугою розкиду; точок щонайменше дві."""
     left, bottom, width, height = 60, 22, WIDTH - 85, 95
     drawing = Drawing(WIDTH, 130)
     low, high = min(q["lower"] for q in points), max(q["upper"] for q in points)
     span = (high - low) or 1
 
     def x_of(i: int) -> float:
-        return left + (width * i / (len(points) - 1) if len(points) > 1 else width / 2)
+        return left + width * i / (len(points) - 1)
 
     def line(field: str) -> list[tuple[float, float]]:
         return [
@@ -189,10 +189,9 @@ def price_chart(points: list[dict]) -> Drawing:
         y = bottom + height * i / 4
         drawing.add(Line(left, y, left + width, y, strokeColor=GRID, strokeWidth=0.5))
         drawing.add(text_at(left - 6, y - 3, money(round(low + span * i / 4)), "end", 7.5))
-    if len(points) > 1:
-        band = flat(line("lower") + line("upper")[::-1])
-        drawing.add(Polygon(band, fillColor=HexColor("#CFE8EA"), strokeColor=None))
-        drawing.add(PolyLine(flat(line("price")), strokeColor=ACCENT, strokeWidth=2))
+    band = flat(line("lower") + line("upper")[::-1])
+    drawing.add(Polygon(band, fillColor=HexColor("#CFE8EA"), strokeColor=None))
+    drawing.add(PolyLine(flat(line("price")), strokeColor=ACCENT, strokeWidth=2))
     for i, (x, y) in enumerate(line("price")):
         drawing.add(Rect(x - 2, y - 2, 4, 4, fillColor=ACCENT, strokeColor=None))
         label = points[i]["booking_date"].strftime("%d.%m")
@@ -282,14 +281,21 @@ def trip_pdf(trip, items: list, curve: list[dict], today: date) -> bytes:
     ]
     for i, series in enumerate(curve):
         name = item_name(series["category"], series["name"])
-        block = [bold(f"{name} · {series['unit']}"), price_chart(series["points"])]
+        points = series["points"]
+        block = [bold(f"{name} · {series['unit']}")]
+        if len(points) > 1:
+            block.append(price_chart(points))
+        else:  # за 3 дні до поїздки й менше порівнювати нічого
+            block.append(p("До поїздки замало днів, щоб порівняти дні бронювання."))
+            block.append(p(f"Забронювати зараз: ≈ {money(round(points[0]['price']))}."))
         if i == 0:
             block.insert(0, p("Прогноз ціни за днем бронювання", HEADING))
         mape = str(series["mape"]).replace(".", ",")
         block.append(p(f"Середня похибка моделі {mape}%.", SMALL))
         story.append(KeepTogether([*block, Spacer(1, 8)]))
     if curve:
-        story.append(p("Смуга показує можливий розкид. Історія цін тестова, не реальна.", SMALL))
+        band = "Смуга показує можливий розкид. " if any(len(s["points"]) > 1 for s in curve) else ""
+        story.append(p(f"{band}Історія цін тестова, не реальна.", SMALL))
 
     out = io.BytesIO()
     SimpleDocTemplate(
