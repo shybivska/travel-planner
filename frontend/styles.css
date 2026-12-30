@@ -19,6 +19,14 @@ h1{font-size:32px;line-height:1.2;margin:0}h2{font-size:19px;margin:0}p{margin:0
 .field input,.field select{height:48px;width:100%;padding:0 14px;border:1px solid #CBD5DA;border-radius:12px;background:#fff;font:500 15px Manrope,system-ui,sans-serif;color:var(--ink)}
 .field textarea{width:100%;padding:12px 14px;border:1px solid #CBD5DA;border-radius:12px;font:500 15px Manrope,system-ui,sans-serif;color:var(--ink);resize:vertical}
 .field.invalid textarea{border-color:var(--red);background:#FFF6F5}
+.toast{position:fixed;right:24px;bottom:24px;z-index:3;padding:14px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600;animation:rise .25s ease}
+.toast a{color:#A9DADC}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+.count{margin-left:6px;min-width:20px;padding:1px 6px;border-radius:99px;background:var(--red);color:#fff;font-size:12px;text-align:center}
+.thread{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto}
+.msg{align-self:flex-start;max-width:85%;padding:10px 14px;border-radius:14px;background:var(--soft);white-space:pre-line;overflow-wrap:anywhere}
+.msg.mine{align-self:flex-end;background:var(--accent);color:#fff}
+.msg small{display:block;margin-top:4px;opacity:.8;font-size:11px}
 .badge.status-approved{border:1px solid var(--accent);color:var(--accent-dark)}
 .badge.status-rejected{border:1px solid var(--red);color:var(--red)}
 .field.invalid input{border-color:var(--red);background:#FFF6F5}
@@ -53,11 +61,12 @@ svg.chart{width:100%;height:auto}
   .page{padding:24px 16px 96px}h1{font-size:26px}
   .nav{position:fixed;bottom:0;left:0;right:0;z-index:2;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);min-height:68px;padding:10px 12px;background:#fff;border-top:1px solid var(--line);border-bottom:0}
   .page>.row>.grow{flex-basis:100%}
+  .toast{left:16px;right:16px;bottom:84px}
   .nav .logo{display:none}.nav a{padding:0 4px;text-align:center}
   .weather{grid-template-columns:repeat(4,minmax(0,1fr))}
   .auth .promo{padding:32px 20px}.auth .promo h1{font-size:28px}
 }
-@media (max-width:480px){.nav{gap:2px;padding:10px 4px}.nav a{font-size:11px;padding:0 1px}}
+@media (max-width:480px){.nav{grid-auto-columns:auto;gap:2px;padding:10px 4px}.nav a{position:relative;font-size:11px;padding:0 1px}.nav .count{position:absolute;top:-4px;right:0;margin:0;font-size:10px}}
 @media print{.nav,.no-print{display:none!important}.card{break-inside:avoid}}
 
 /* --- стани завантаження, помилок і порожні стани --- */

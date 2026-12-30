@@ -1,6 +1,6 @@
 // Блок «Екскурсії в цьому напрямку» та вікно однієї екскурсії.
 import { api } from './api.js';
-import { Alert, busy, esc, KV, Sourced } from './components.js';
+import { Alert, busy, esc, Field, KV, Sourced, TextArea, todayIso } from './components.js';
 import { tourList } from './lists.js';
 import { bindList, ListTools } from './listtools.js';
 import { monthsText } from './season.js';
@@ -26,11 +26,12 @@ export function bindTours(ctx, tripId, data) {
   bindList(ctx.root, 'tours', published(data), tourList(published(data), data.labels));
   ctx.root.querySelectorAll('[data-tour]').forEach((button) => {
     const tour = data.tours.find((t) => t.id === Number(button.dataset.tour));
-    if (tour) button.onclick = () => openTour(ctx, tripId, data.has_plan, tour);
+    if (tour) button.onclick = () => openTour(ctx, tripId, data, tour);
   });
 }
 
-function openTour(ctx, tripId, hasPlan, tour) {
+function openTour(ctx, tripId, trip, tour) {
+  const hasPlan = trip.has_plan;
   const canToggle = hasPlan && (tour.in_plan || tour.in_season);
   const dialog = document.createElement('dialog');
   dialog.className = 'tour';
@@ -39,10 +40,12 @@ function openTour(ctx, tripId, hasPlan, tour) {
     ${tour.description ? `<p class="multiline">${esc(tour.description)}</p>` : ''}
     ${Photos(tour.photo_ids)}
     <div>${KV('Ціна за особу', Sourced(tour.price))}${KV('Тривалість', `${tour.duration_hours} год`)}${KV('Сезон', monthsText(tour.season_months))}${KV('Гід', tour.guide_name ? esc(tour.guide_name) : 'без гіда (тестові дані)')}</div>
+    <div data-booking></div>
     <div data-error></div>
     ${hasPlan ? '' : '<p class="small muted">Щоб додати екскурсію, спочатку оберіть варіант плану.</p>'}
     ${canToggle || !hasPlan ? '' : '<p class="note">У дати подорожі ця екскурсія не проводиться, тому додати її не можна.</p>'}
     <div class="row">${canToggle ? `<button type="button" class="btn grow" data-toggle>${tour.in_plan ? 'Прибрати з плану' : 'Додати в план'}</button>` : ''}
+      ${tour.bookable ? '<button type="button" class="btn grow" data-book>Забронювати</button>' : ''}
       <button type="button" class="btn secondary grow" data-close>Закрити</button></div></div>`;
   document.body.append(dialog);
   dialog.addEventListener('close', () => dialog.remove());
@@ -50,6 +53,13 @@ function openTour(ctx, tripId, hasPlan, tour) {
   dialog.showModal();
   loadPhotos(dialog);
 
+  const book = dialog.querySelector('[data-book]');
+  if (book) {
+    book.onclick = () => {
+      book.remove();
+      bookingForm(dialog.querySelector('[data-booking]'), trip, tour);
+    };
+  }
   const toggle = dialog.querySelector('[data-toggle]');
   if (!toggle) return;
   toggle.onclick = () => busy(toggle, async () => {
@@ -65,4 +75,38 @@ function openTour(ctx, tripId, hasPlan, tour) {
     await ctx.reload();
     scrollTo(0, position);
   });
+}
+
+/** Заявка гіду: дата в межах подорожі, кількість людей, повідомлення. */
+function bookingForm(box, trip, tour) {
+  const today = todayIso();
+  const from = trip.start_date > today ? trip.start_date : today;
+  const draw = (v, errors = {}) => {
+    box.innerHTML = `<form class="stack" novalidate><h2>Заявка гіду</h2>${Alert(errors.form)}
+      ${Field({ label: 'Дата', name: 'visit_date', type: 'date', value: v.visit_date, error: errors.visit_date, attrs: `min="${from}" max="${trip.end_date}"` })}
+      ${Field({ label: 'Кількість людей', name: 'people', type: 'number', value: v.people, error: errors.people, attrs: 'min="1" max="20"' })}
+      ${TextArea({ label: 'Повідомлення (необов’язково)', name: 'message', value: v.message, error: errors.message, attrs: 'maxlength="1000"' })}
+      <p class="small muted">Гід підтвердить або відхилить заявку. Оплати на сайті немає.</p><button class="btn">Надіслати заявку</button></form>`;
+    const form = box.querySelector('form');
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const entered = Object.fromEntries(new FormData(form));
+      if (entered.visit_date && (entered.visit_date < from || entered.visit_date > trip.end_date)) {
+        draw(entered, { visit_date: 'Оберіть день у межах подорожі' });
+        return;
+      }
+      const body = { ...entered, activity_id: tour.id };
+      Object.keys(body).forEach((key) => body[key] === '' && delete body[key]);
+      busy(form.querySelector('.btn'), async () => {
+        try {
+          const booking = await api('/bookings', { method: 'POST', body });
+          box.innerHTML = `<p class="note" role="status">Заявку надіслано. <a href="#/bookings/${booking.id}">Відкрити заявку</a></p>`;
+        } catch (error) {
+          draw(entered, Object.keys(error.fields).length ? error.fields : { form: error.message });
+        }
+      });
+    };
+  };
+  draw({ visit_date: from, people: trip.people, message: '' });
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }

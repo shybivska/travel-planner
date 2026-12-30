@@ -142,8 +142,13 @@ class TripTourOut(OutputModel):
     available: bool  # чи опублікована зараз
     season_months: list[int]
     in_season: bool  # чи є в подорожі хоч один день сезону
+    bookable: bool  # чи можна надіслати гіду заявку на дати подорожі
 
 
 class TripToursOut(OutputModel):
     has_plan: bool
+    # для форми бронювання
+    start_date: date
+    end_date: date
+    people: int
     tours: list[TripTourOut]

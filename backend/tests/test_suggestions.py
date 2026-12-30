@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.models import (
+    Booking,
     Accommodation,
     Destination,
     FoodOption,
@@ -45,6 +46,7 @@ def add_place(db, name, kind, price, rating="4", minutes=300):
 def headers(db):
     # лише тестові напрямки; усе відкотиться після тесту
     db.execute(delete(Trip))
+    db.execute(delete(Booking))
     db.execute(delete(Destination))
     add_place(db, "Дешеве море", "sea", 1000)
     add_place(db, "Дороге море", "sea", 2000)  # та сама корисність, вища ціна

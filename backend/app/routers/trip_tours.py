@@ -4,6 +4,7 @@
 """
 
 import math
+from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, status
@@ -47,6 +48,11 @@ def published_out(trip: Trip, tour: Activity, item: TripItem | None) -> TripTour
         photo_ids=[photo.id for photo in tour.photos if photo.approved],
         in_plan=item is not None,
         available=True,
+        bookable=tour.guide_id not in (None, trip.user_id)
+        and trip.end_date >= date.today()
+        and in_season(
+            tour.season_months, max(trip.start_date, date.today()), trip.end_date
+        ),
         **tour_season(trip, tour),
     )
 
@@ -65,6 +71,7 @@ def withdrawn_out(item: TripItem) -> TripTourOut:
         photo_ids=plan_photos(item),
         in_plan=True,
         available=False,
+        bookable=False,
         **tour_season(item.trip, tour),
     )
 
@@ -82,7 +89,13 @@ def list_tours(trip_id: ItemId, db: DbSession, user: CurrentUser):
         for tour in sorted(published(db, trip.destination_id), key=lambda t: t.name)
     ]
     tours += [withdrawn_out(item) for item in chosen.values()]
-    return TripToursOut(has_plan=bool(trip.items), tours=tours)
+    return TripToursOut(
+        has_plan=bool(trip.items),
+        start_date=trip.start_date,
+        end_date=trip.end_date,
+        people=trip.people,
+        tours=tours,
+    )
 
 
 def locked_trip(db: Session, user: User, trip_id: int) -> Trip:

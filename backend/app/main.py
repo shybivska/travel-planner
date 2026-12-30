@@ -7,6 +7,7 @@ from app.config import CORS_ORIGINS
 from app.errors import register_error_handlers
 from app.routers import (
     auth,
+    bookings,
     catalog,
     expenses,
     external,
@@ -46,5 +47,6 @@ for module in (
     photos,
     trip_tours,
     reports,
+    bookings,
 ):
     app.include_router(module.router, prefix="/api")

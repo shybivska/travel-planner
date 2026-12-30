@@ -1,5 +1,6 @@
 """ORM-моделі. Імпорт тут реєструє всі таблиці в Base.metadata."""
 
+from app.models.booking import Booking, BookingMessage, Notification
 from app.models.catalog import (
     Accommodation,
     Activity,
@@ -17,11 +18,14 @@ __all__ = [
     "Accommodation",
     "Activity",
     "ActivityPhoto",
+    "Booking",
+    "BookingMessage",
     "Destination",
     "Expense",
     "FoodOption",
     "GroundLeg",
     "LivePriceCache",
+    "Notification",
     "SerpApiRequest",
     "PriceHistory",
     "TransportOption",
