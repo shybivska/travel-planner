@@ -1,6 +1,7 @@
 // Усі запити до бекенду: токен, помилки, 401.
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000';
+// Шлях відносний: /api на бекенд передає proxy з vite.config.js.
 const TOKEN_KEY = 'travel-planner-token';
+const UNAVAILABLE = 'Сервер недоступний. Перевірте, чи запущений бекенд, і спробуйте ще раз.';
 let memoryToken = null; // якщо сховище браузера недоступне
 let sessionMessage = '';
 
@@ -41,20 +42,23 @@ export async function api(path, { method = 'GET', body, form, file, blob = false
 
   let response;
   try {
-    response = await fetch(`${API_URL}/api${path}`, {
+    response = await fetch(`/api${path}`, {
       method,
       headers,
       body: file ?? (form ? new URLSearchParams(form) : body && JSON.stringify(body)),
       signal: AbortSignal.timeout(timeout),
     });
   } catch {
-    throw new ApiError(0, 'Сервер недоступний. Перевірте, чи запущений бекенд, і спробуйте ще раз.');
+    throw new ApiError(0, UNAVAILABLE);
   }
   if (response.status === 204) return null;
   if (blob && response.ok) return response.blob();
 
   const data = await response.json().catch(() => null);
   if (response.ok) return data;
+
+  // так proxy або тунель повідомляє, що бекенд не відповідає
+  if (!data && [502, 503, 504].includes(response.status)) throw new ApiError(0, UNAVAILABLE);
 
   // 401 під час входу означає неправильний пароль, а не завершений сеанс
   if (response.status === 401 && path !== '/auth/login') {

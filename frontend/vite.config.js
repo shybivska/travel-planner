@@ -1,6 +1,13 @@
 import { defineConfig } from 'vite'
 
-// порт зафіксований, бо саме його дозволено в CORS на бекенді
 export default defineConfig({
-  server: { port: 5173, strictPort: true },
+  server: {
+    // порт зафіксований: саме його відкриває Port Forwarding у VS Code
+    port: 5173,
+    strictPort: true,
+    // адреса тунелю VS Code; localhost дозволено завжди
+    allowedHosts: ['.devtunnels.ms'],
+    // браузер звертається лише до цього порту, а бекенд ззовні закритий
+    proxy: { '/api': 'http://127.0.0.1:8000' },
+  },
 })
