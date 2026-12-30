@@ -1,6 +1,6 @@
 import { api, download } from '../api.js';
 import { donut, priceCurve } from '../charts.js';
-import { Alert, busy, dayName, esc, KV, money, section, shortDate, Source, Sourced, WeatherIcon } from '../components.js';
+import { Alert, busy, dayName, esc, KV, money, PlaceNotes, section, shortDate, Source, Sourced, WeatherIcon } from '../components.js';
 import { CATEGORIES, itemName, translateKinds, VARIANTS } from '../labels.js';
 import { loadPhotos, Photos } from '../photos.js';
 import { bindTours, loadTours, TourLink, ToursBlock } from '../tours.js';
@@ -9,6 +9,8 @@ export default async function tripScreen(ctx) {
   const [trip, plan, tours] = await Promise.all([api(`/trips/${ctx.id}`), api(`/trips/${ctx.id}/items`), loadTours(ctx.id)]);
   if (!ctx.alive()) return;
   if (!plan.items.length) { location.replace(`#/variants/${trip.id}`); return; }
+  const place = await api(`/destinations/${trip.destination_id}`);
+  if (!ctx.alive()) return;
 
   const sumOf = (key, field) => plan.items.filter((i) => i.category === key).reduce((s, i) => s + Number(i[field]), 0);
   const sums = CATEGORIES.map((c) => ({
@@ -23,6 +25,7 @@ export default async function tripScreen(ctx) {
     <div class="row"><div class="grow"><h1>${esc(trip.title)}</h1><p class="muted">${esc(trip.destination_name)} · ${shortDate(trip.start_date)} – ${shortDate(trip.end_date)} · людей: ${trip.people}</p></div>
       <a class="btn secondary no-print" href="#/variants/${trip.id}">Інший варіант</a><a class="btn secondary no-print" href="#/live/${trip.id}">Живі ціни</a>
       <a class="btn secondary no-print" href="#/expenses/${trip.id}">Витрати</a><button class="btn no-print" data-pdf>Завантажити PDF</button></div><div data-error></div>
+    ${PlaceNotes(place, trip.start_date, trip.end_date)}
     <div class="grid cols-2">
       <section class="card"><h2>Обраний план${trip.plan_variant ? `: ${VARIANTS[trip.plan_variant]}` : ''}</h2>
         ${plan.items.map((i) => KV(`${i.category === 'activity' ? TourLink(i.item_id, i.name) : esc(itemName(i))}<br><small>${money(i.unit_price)} × ${i.quantity}${i.price_note ? `<br>${esc(i.price_note)}` : ''}</small>`, Sourced(i.total, i.live_total)) + Photos(i.photo_ids)).join('')}

@@ -20,8 +20,13 @@ from app.models import (
     PriceHistory,
     TransportOption,
 )
-from app.models.types import FOOD_LEVELS
-from app.seed.catalog import DESTINATIONS, GROUND_LEGS
+from app.models.types import ALL_YEAR, FOOD_LEVELS
+from app.seed.catalog import (
+    ACTIVITY_SEASONS,
+    DESTINATION_SEASONS,
+    DESTINATIONS,
+    GROUND_LEGS,
+)
 from app.seed.prices import generate_history
 
 FOOD_RATINGS = (Decimal("3.0"), Decimal("4.0"), Decimal("4.8"))
@@ -59,6 +64,9 @@ def seed_destination(db: Session, data: dict) -> None:
         {"kind": data["kind"], "description": data["description"]},
     )
     destination.latitude, destination.longitude = map(Decimal, data["coords"])
+    # сезон на сайті не редагується, тому, як і координати, береться з каталогу;
+    # рівень безпеки тут не чіпаємо: його задає лише модератор
+    destination.season_months = DESTINATION_SEASONS.get(data["name"], list(ALL_YEAR))
     place = {"destination_id": destination.id}
 
     for route in data["transport"]:
@@ -112,7 +120,7 @@ def seed_destination(db: Session, data: dict) -> None:
         )
 
     for name, category, price, hours, rating in data["fun"]:
-        get_or_create(
+        activity = get_or_create(
             db,
             Activity,
             {**place, "name": name, "guide_id": None},
@@ -122,6 +130,9 @@ def seed_destination(db: Session, data: dict) -> None:
                 "duration_hours": hours,
                 "rating": money(rating),
             },
+        )
+        activity.season_months = ACTIVITY_SEASONS.get(
+            (data["name"], name), list(ALL_YEAR)
         )
 
 

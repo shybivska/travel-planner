@@ -1,4 +1,4 @@
-"""Перевірка гідів та їхніх екскурсій. Лише для модератора."""
+"""Перевірка гідів та їхніх екскурсій, безпека напрямків. Лише для модератора."""
 
 from typing import Literal
 
@@ -6,8 +6,10 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from app.dependencies import DbSession, ItemId, Moderator
-from app.models import Activity, User
+from app.models import Activity, Destination, User
 from app.models.types import REVIEW_STATUSES
+from app.schemas.catalog import DestinationOut
+from app.schemas.safety import SafetyData
 from app.schemas.tours import (
     Decision,
     GuideOut,
@@ -68,3 +70,16 @@ def decide_tour(tour_id: ItemId, data: TourDecision, db: DbSession, _: Moderator
         photo.approved = data.approve
     db.commit()
     return tour
+
+
+@router.put("/destinations/{destination_id}/safety", response_model=DestinationOut)
+def set_safety(destination_id: ItemId, data: SafetyData, db: DbSession, _: Moderator):
+    """Рівень безпеки, посилання на джерело й дата перевірки."""
+    place = db.get(Destination, destination_id)
+    if place is None:
+        raise not_found("Напрямок")
+    place.safety_level = data.level
+    place.safety_source = data.source
+    place.safety_checked_on = data.checked_on
+    db.commit()
+    return place

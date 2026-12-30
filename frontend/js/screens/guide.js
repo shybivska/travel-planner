@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { Alert, busy, confirmDialog, Empty, esc, Field, KV, money, Select, Status, TextArea } from '../components.js';
 import { guideTourList } from '../lists.js';
 import { bindList, ListTools } from '../listtools.js';
+import { ALL_YEAR, MONTHS, monthsText } from '../season.js';
 import { loadPhotos, Photos } from '../photos.js';
 
 const MAX_PHOTOS = 5;
@@ -33,6 +34,7 @@ export default async function guide(ctx) {
   const form = ctx.root.querySelector('form');
   const listBox = ctx.root.querySelector('[data-list]');
   let editing = null; // id екскурсії, яку зараз змінюють
+  let months = new Set(ALL_YEAR);
 
   const drawForm = (v, errors = {}) => {
     form.innerHTML = `<h2>${editing ? 'Зміна екскурсії' : 'Нова екскурсія'}</h2>${Alert(errors.form)}
@@ -42,9 +44,27 @@ export default async function guide(ctx) {
       ${Field({ label: 'Ціна за особу, грн', name: 'price', type: 'number', value: v.price, error: errors.price, attrs: 'min="0" step="0.01"' })}
       ${Field({ label: 'Тривалість, годин', name: 'duration_hours', type: 'number', value: v.duration_hours, error: errors.duration_hours, attrs: 'min="1" max="72"' })}
       ${TextArea({ label: 'Опис', name: 'description', value: v.description, error: errors.description, attrs: 'maxlength="2000"' })}
+      <div class="stack" style="gap:8px"><b class="small">Місяці, коли екскурсія проводиться</b>
+        <div class="chips">${ALL_YEAR.map((m) => `<button type="button" class="chip" data-month="${m}" aria-pressed="${months.has(m)}">${MONTHS[m - 1]}</button>`).join('')}</div>
+        <button type="button" class="btn link" data-months></button>
+        ${errors.season_months ? `<span class="error">${esc(errors.season_months)}</span>` : ''}</div>
       <div class="row"><button class="btn">${editing ? 'Зберегти' : 'Додати'}</button>${editing ? '<button type="button" class="btn secondary" data-cancel>Скасувати</button>' : ''}</div>`;
     const cancel = form.querySelector('[data-cancel]');
-    if (cancel) cancel.onclick = () => { editing = null; drawForm(BLANK); };
+    if (cancel) cancel.onclick = () => { editing = null; months = new Set(ALL_YEAR); drawForm(BLANK); };
+    const all = form.querySelector('[data-months]');
+    const mark = () => {
+      form.querySelectorAll('[data-month]').forEach((chip) => chip.setAttribute('aria-pressed', months.has(Number(chip.dataset.month))));
+      all.textContent = months.size === 12 ? 'Зняти всі' : 'Цілий рік';
+    };
+    all.onclick = () => { months = new Set(months.size === 12 ? [] : ALL_YEAR); mark(); };
+    form.querySelectorAll('[data-month]').forEach((chip) => {
+      chip.onclick = () => {
+        const month = Number(chip.dataset.month);
+        if (!months.delete(month)) months.add(month);
+        mark();
+      };
+    });
+    mark();
   };
 
   listBox.innerHTML = tours.length ? tours.map((t) => `
@@ -56,7 +76,7 @@ export default async function guide(ctx) {
       ${t.photo_ids.length < MAX_PHOTOS
         ? `<label class="field">Додати фото (JPG, PNG, WebP, до 5 МБ; ще ${MAX_PHOTOS - t.photo_ids.length})<input type="file" accept="image/jpeg,image/png,image/webp" multiple data-upload="${t.id}"></label>`
         : '<p class="small muted">Додано максимум: 5 фото.</p>'}
-      ${KV('Напрямок', esc(t.destination_name))}${KV('Категорія', esc(category[t.category]))}${KV('Ціна', money(t.price))}${KV('Тривалість', `${t.duration_hours} год`)}
+      ${KV('Напрямок', esc(t.destination_name))}${KV('Категорія', esc(category[t.category]))}${KV('Ціна', money(t.price))}${KV('Тривалість', `${t.duration_hours} год`)}${KV('Сезон', monthsText(t.season_months))}
       <div class="row"><button class="btn secondary" data-edit="${t.id}">Змінити</button><button class="btn link danger" data-delete="${t.id}">Видалити</button></div></article>`).join('')
     : Empty('Екскурсій ще немає', 'Заповніть форму, щоб додати першу.');
 
@@ -100,6 +120,7 @@ export default async function guide(ctx) {
     button.onclick = () => {
       const tour = find(button.dataset.edit);
       editing = tour.id;
+      months = new Set(tour.season_months);
       drawForm({ ...tour, price: Number(tour.price) });
       form.scrollIntoView({ behavior: 'smooth' });
     };
@@ -124,6 +145,7 @@ export default async function guide(ctx) {
     const entered = Object.fromEntries(new FormData(form));
     const body = { ...entered };
     Object.keys(body).forEach((key) => body[key] === '' && delete body[key]);
+    body.season_months = [...months];
     busy(form.querySelector('.btn'), async () => {
       try {
         await api(editing ? `/guide/tours/${editing}` : '/guide/tours', { method: editing ? 'PUT' : 'POST', body });

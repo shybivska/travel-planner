@@ -42,6 +42,7 @@ class Suggestion:
 class Search:
     suggestions: list[Suggestion]
     checked: int
+    dangerous: int  # не показуємо через рівень безпеки
     too_short: int
     over_budget: int
     cheapest: tuple[str, int, int] | None  # (напрямок, мінімум, його реальна частина)
@@ -53,8 +54,10 @@ def search(db: Session, params, kind: str, today: date | None = None) -> Search:
         query = query.where(Destination.kind == kind)
     destinations = db.scalars(query).all()
 
+    allowed = [d for d in destinations if d.safety_level != "dangerous"]
+
     suggestions, too_short, over = [], 0, []
-    for place in destinations:
+    for place in allowed:
         trip = Query(
             place,
             params.start_date,
@@ -81,7 +84,14 @@ def search(db: Session, params, kind: str, today: date | None = None) -> Search:
 
     suggestions.sort(key=lambda s: (-s.utility, s.total, s.destination.name))
     cheapest = min(over, key=lambda row: row[1], default=None)
-    return Search(suggestions, len(destinations), too_short, len(over), cheapest)
+    return Search(
+        suggestions,
+        len(destinations),
+        len(destinations) - len(allowed),
+        too_short,
+        len(over),
+        cheapest,
+    )
 
 
 def explain(result: Search) -> str:
@@ -89,6 +99,8 @@ def explain(result: Search) -> str:
     if not result.checked:
         return "Напрямків такого типу поки немає."
     reasons = []
+    if result.dangerous:
+        reasons.append(f"Приховано небезпечних напрямків: {result.dangerous}.")
     if result.too_short:
         reasons.append(
             f"Замало днів: дорога займе більшу частину подорожі "

@@ -15,6 +15,7 @@ from app.routers.planning import items_response, plan_photos
 from app.schemas.planning import TripItemsOut, TripTourOut, TripToursOut
 from app.services.activities import published
 from app.services.planner import hryvnias
+from app.services.season import in_season
 from app.services.trips import get_trip, not_found
 
 router = APIRouter(prefix="/trips/{trip_id}/tours", tags=["trip tours"])
@@ -27,7 +28,14 @@ def guide_name(tour: Activity) -> str | None:
     return tour.guide.full_name or "Гід"
 
 
-def published_out(tour: Activity, item: TripItem | None) -> TripTourOut:
+def tour_season(trip: Trip, tour: Activity) -> dict:
+    return {
+        "season_months": tour.season_months,
+        "in_season": in_season(tour.season_months, trip.start_date, trip.end_date),
+    }
+
+
+def published_out(trip: Trip, tour: Activity, item: TripItem | None) -> TripTourOut:
     return TripTourOut(
         id=tour.id,
         name=tour.name,
@@ -39,6 +47,7 @@ def published_out(tour: Activity, item: TripItem | None) -> TripTourOut:
         photo_ids=[photo.id for photo in tour.photos if photo.approved],
         in_plan=item is not None,
         available=True,
+        **tour_season(trip, tour),
     )
 
 
@@ -56,6 +65,7 @@ def withdrawn_out(item: TripItem) -> TripTourOut:
         photo_ids=plan_photos(item),
         in_plan=True,
         available=False,
+        **tour_season(item.trip, tour),
     )
 
 
@@ -68,7 +78,7 @@ def list_tours(trip_id: ItemId, db: DbSession, user: CurrentUser):
     trip = get_trip(db, user, trip_id)
     chosen = plan_tours(trip)
     tours = [
-        published_out(tour, chosen.pop(tour.id, None))
+        published_out(trip, tour, chosen.pop(tour.id, None))
         for tour in sorted(published(db, trip.destination_id), key=lambda t: t.name)
     ]
     tours += [withdrawn_out(item) for item in chosen.values()]
@@ -93,6 +103,11 @@ def add_tour(trip_id: ItemId, activity_id: ItemId, db: DbSession, user: CurrentU
         raise not_found("Екскурсію")
     if activity_id in plan_tours(trip):
         raise HTTPException(status.HTTP_409_CONFLICT, "Екскурсія вже є в плані")
+
+    if not in_season(tour.season_months, trip.start_date, trip.end_date):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "У дати подорожі ця екскурсія не проводиться"
+        )
 
     price = hryvnias(tour.price)
     shortfall = trip.planned_total + price * trip.people - trip.budget

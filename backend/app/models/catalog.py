@@ -1,6 +1,6 @@
 """Довідники: напрямки та все, з чого складається подорож."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -23,10 +23,13 @@ from app.models.types import (
     DESTINATION_KINDS,
     FOOD_LEVELS,
     GROUND_KINDS,
+    MONTHS_CHECK,
     REVIEW_STATUSES,
+    SAFETY_LEVELS,
     TRANSFER_CITIES,
     TRANSPORT_KINDS,
     Money,
+    Months,
     Rating,
     one_of,
 )
@@ -45,6 +48,15 @@ class Destination(Base):
         CheckConstraint(one_of("kind", DESTINATION_KINDS), name="kind"),
         CheckConstraint("latitude BETWEEN -90 AND 90", name="latitude_range"),
         CheckConstraint("longitude BETWEEN -180 AND 180", name="longitude_range"),
+        CheckConstraint(MONTHS_CHECK, name="season_months"),
+        CheckConstraint(one_of("safety_level", SAFETY_LEVELS), name="safety_level"),
+        # рівень без джерела й дати неможливий навіть в обхід API
+        CheckConstraint(
+            "CASE WHEN safety_level = 'unchecked' "
+            "THEN safety_source IS NULL AND safety_checked_on IS NULL "
+            "ELSE safety_source IS NOT NULL AND safety_checked_on IS NOT NULL END",
+            name="safety_has_source",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -55,6 +67,13 @@ class Destination(Base):
     # координати потрібні для запиту погоди
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(8, 5))
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(8, 5))
+    season_months: Mapped[Months]
+    # змінює лише модератор за офіційним джерелом
+    safety_level: Mapped[str] = mapped_column(
+        String(20), default="unchecked", server_default="unchecked"
+    )
+    safety_source: Mapped[str | None] = mapped_column(String(500))
+    safety_checked_on: Mapped[date | None]
 
     transport_options: Mapped[list["TransportOption"]] = relationship(
         back_populates="destination", **CHILD
@@ -171,6 +190,7 @@ class Activity(Base):
         CheckConstraint(one_of("category", ACTIVITY_CATEGORIES), name="category"),
         CheckConstraint("price >= 0", name="price_non_negative"),
         CheckConstraint("duration_hours > 0", name="duration_positive"),
+        CheckConstraint(MONTHS_CHECK, name="season_months"),
         CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
     )
 
@@ -180,6 +200,7 @@ class Activity(Base):
     category: Mapped[str] = mapped_column(String(20))
     price: Mapped[Money]  # на одну особу
     duration_hours: Mapped[int]
+    season_months: Mapped[Months]
     rating: Mapped[Rating]
 
     description: Mapped[str] = mapped_column(Text, default="", server_default="")

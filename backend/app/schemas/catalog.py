@@ -10,6 +10,10 @@ class DestinationOut(OutputModel):
     country: str
     kind: str
     description: str
+    season_months: list[int]
+    safety_level: str
+    safety_source: str | None
+    safety_checked_on: date | None
 
 
 class TransportOut(OutputModel):
@@ -50,6 +54,7 @@ class ActivityOut(OutputModel):
     category: str
     price: Decimal
     duration_hours: int
+    season_months: list[int]
     rating: Decimal
 
 

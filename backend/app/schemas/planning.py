@@ -115,6 +115,10 @@ class SuggestionOut(OutputModel):
     country: str
     kind: str
     description: str
+    season_months: list[int]
+    safety_level: str
+    safety_source: str | None
+    safety_checked_on: date | None
     total: int
     live_total: int
     utility: float
@@ -136,6 +140,8 @@ class TripTourOut(OutputModel):
     photo_ids: list[int]
     in_plan: bool
     available: bool  # чи опублікована зараз
+    season_months: list[int]
+    in_season: bool  # чи є в подорожі хоч один день сезону
 
 
 class TripToursOut(OutputModel):

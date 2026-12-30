@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from app.dependencies import MAX_ID
-from app.models.types import ACTIVITY_CATEGORIES
+from app.models.types import ACTIVITY_CATEGORIES, ALL_YEAR
 from app.schemas.common import InputModel, OutputModel
 
 Name = Annotated[
@@ -23,6 +23,16 @@ class TourData(InputModel):
     price: Decimal = Field(ge=0, le=1_000_000, decimal_places=2)  # на особу
     duration_hours: int = Field(ge=1, le=72)
     description: Description
+    season_months: list[int] = Field(default=list(ALL_YEAR), max_length=12)
+
+    @field_validator("season_months")
+    @classmethod
+    def known_months(cls, value: list[int]) -> list[int]:
+        if not value:
+            raise ValueError("Оберіть хоча б один місяць")
+        if not set(value) <= set(ALL_YEAR):
+            raise ValueError("Місяці мають бути числами від 1 до 12")
+        return sorted(set(value))
 
     @field_validator("description", mode="before")
     @classmethod
@@ -41,6 +51,7 @@ class TourOut(OutputModel):
     category: str
     price: Decimal
     duration_hours: int
+    season_months: list[int]
     description: str
     status: str
     reject_reason: str | None

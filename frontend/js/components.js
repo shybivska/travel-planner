@@ -1,3 +1,5 @@
+import { seasonNote } from './season.js';
+
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const money = (n) => Math.round(Number(n)).toLocaleString('uk-UA') + ' грн';
 // для витрат копійки важливі
@@ -57,6 +59,18 @@ export const Source = (total, live = 0) => {
 };
 /** Сума з джерелом під нею. */
 export const Sourced = (total, live = 0) => `${money(total)}<br>${Source(total, live)}`;
+export const SAFETY = { unchecked: 'не перевірено', safe: 'безпечно', caution: 'підвищена обережність', dangerous: 'небезпечно' };
+/** Безпека напрямку з джерелом і попередження про сезон для дат подорожі. */
+export function PlaceNotes(place, start, end) {
+  const proof = place.safety_source
+    ? ` <a href="${esc(place.safety_source)}" target="_blank" rel="noopener noreferrer">Джерело</a>, перевірено ${shortDate(place.safety_checked_on)}` : '';
+  const safety = {
+    dangerous: `<div class="alert" role="alert">Небезпечний напрямок: їхати туди не радимо.${proof}</div>`,
+    caution: `<p class="note">Безпека: ${SAFETY.caution}.${proof}</p>`,
+  }[place.safety_level] ?? `<p class="small muted">Безпека: ${SAFETY[place.safety_level]}.${proof}</p>`;
+  const season = seasonNote(place.season_months, start, end);
+  return `<div class="stack" style="gap:8px">${safety}${season ? `<p class="note">${season}</p>` : ''}</div>`;
+}
 export const Alert = (message) => (message ? `<div class="alert" role="alert">${esc(message)}</div>` : '');
 export const Loading = (text = 'Завантаження…') => `<div class="loading" role="status"><span class="spinner"></span>${text}</div>`;
 export const PageLoading = () => `<div class="page stack lg" aria-busy="true">${Loading()}<div class="grid cols-3">${'<div class="card"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>'.repeat(3)}</div></div>`;

@@ -1,7 +1,7 @@
 """Побудова варіантів подорожі: прогноз цін -> корисність -> рюкзак."""
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Accommodation,
+    Destination,
     FoodOption,
     PriceHistory,
     TransportOption,
@@ -17,6 +18,7 @@ from app.models import (
 from app.services.activities import published
 from app.services.forecast import MIN_POINTS, Point, PriceModel
 from app.services.knapsack import Knapsack, Option
+from app.services.season import in_season, season_factor
 
 # ваги груп у функції корисності (пояснення в docs/model.md)
 W_TRANSPORT = 4.0  # за поїздку на особу
@@ -246,6 +248,8 @@ def build_groups(
     )
 
     for a in published(db, trip.destination_id):
+        if not in_season(a.season_months, trip.start_date, trip.end_date):
+            continue
         bonus = 1 + INTEREST_BONUS * (a.category in trip.interests)
         item = Item(
             "activity",
@@ -317,5 +321,9 @@ def plan_trip(
     feasible, minimum, variants = optimize(
         groups, trip.budget, ACTIVITIES_PER_DAY * (nights + 1)
     )
+    # спільний множник не змінює вибір усередині напрямку, лише порівняння між ними
+    months = db.get(Destination, trip.destination_id).season_months
+    factor = season_factor(months, trip.start_date, trip.end_date)
+    variants = [replace(v, utility=round(v.utility * factor, 2)) for v in variants]
     min_live = sum(item.live_total for item in cheapest_mandatory(groups))
     return Plan(feasible, minimum, nights, variants, min_live)

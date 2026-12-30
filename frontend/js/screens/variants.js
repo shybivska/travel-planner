@@ -1,12 +1,13 @@
 import { api } from '../api.js';
-import { Alert, busy, confirmDialog, ErrorBox, esc, KV, Loading, money, shortDate, Source, Sourced } from '../components.js';
+import { Alert, busy, confirmDialog, ErrorBox, esc, KV, Loading, money, PlaceNotes, shortDate, Source, Sourced } from '../components.js';
 import { CATEGORIES, itemName, VARIANTS } from '../labels.js';
 import { bindTours, loadTours, TourLink, ToursBlock } from '../tours.js';
 
 export default async function variants(ctx) {
   const trip = await api(`/trips/${ctx.id}`);
+  const place = await api(`/destinations/${trip.destination_id}`);
   if (!ctx.alive()) return;
-  const head = `<div><h1>${esc(trip.destination_name)}: варіанти</h1><p class="muted">${shortDate(trip.start_date)} – ${shortDate(trip.end_date)} · людей: ${trip.people} · бюджет ${money(trip.budget)}</p></div>`;
+  const head = `<div><h1>${esc(trip.destination_name)}: варіанти</h1><p class="muted">${shortDate(trip.start_date)} – ${shortDate(trip.end_date)} · людей: ${trip.people} · бюджет ${money(trip.budget)}</p></div>${PlaceNotes(place, trip.start_date, trip.end_date)}`;
   ctx.root.innerHTML = `<div class="page stack lg">${head}<div class="card">${Loading('Запитуємо реальні ціни та підбираємо варіанти, це може тривати до хвилини…')}</div></div>`;
 
   let plan;

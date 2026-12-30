@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { Alert, busy, Empty, esc, Field, KV, money, Select, shortDate, Sourced, todayIso } from '../components.js';
+import { Alert, busy, Empty, esc, Field, KV, money, PlaceNotes, Select, shortDate, Sourced, todayIso } from '../components.js';
 import { tripList } from '../lists.js';
 import { bindList, ListTools } from '../listtools.js';
 
@@ -63,6 +63,7 @@ export async function edit(ctx) {
         ${Field({ label: 'Дата повернення', name: 'end_date', type: 'date', value: v.end_date, error: errors.end_date })}
         ${Field({ label: 'Кількість людей', name: 'people', type: 'number', value: v.people, error: errors.people, attrs: 'min="1" max="20"' })}
         ${Field({ label: 'Бюджет, грн', name: 'budget', type: 'number', value: v.budget, error: errors.budget, attrs: 'min="1"' })}</div>
+        <div data-place aria-live="polite"></div>
         <b class="small">Інтереси</b>
         <div class="chips">${interests.map((i) => `<button type="button" class="chip" data-interest="${i.code}" aria-pressed="${chosen.has(i.code)}">${esc(i.label)}</button>`).join('')}</div>
         ${errors.interests ? `<span class="error">${esc(errors.interests)}</span>` : ''}
@@ -79,6 +80,14 @@ export async function edit(ctx) {
     });
 
     const form = ctx.root.querySelector('form');
+    // безпека й сезон видно одразу, ще до створення подорожі
+    const showPlace = () => {
+      const place = destinations.find((d) => d.id === Number(form.elements.destination_id.value));
+      form.querySelector('[data-place]').innerHTML = place
+        ? PlaceNotes(place, form.elements.start_date.value, form.elements.end_date.value) : '';
+    };
+    form.onchange = showPlace;
+    showPlace();
     form.onsubmit = (event) => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(form));
