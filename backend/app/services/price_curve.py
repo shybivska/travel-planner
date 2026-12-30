@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app.models import PriceHistory
+from app.services.calibration import flight_history
 from app.services.forecast import MIN_POINTS, PriceModel, evaluate
 from app.services.planner import load_points, transport_name
 
@@ -39,11 +40,12 @@ def price_curve(db: Session, trip, today: date) -> list[dict]:
             continue  # без історії прогнозувати нічого
 
         model = PriceModel(history)
+        factor = item.price_factor or 1.0  # k, з яким порахована ціна в плані
         points = []
         for lead in booking_leads(model, days_left):
             booking = max(trip.start_date - timedelta(days=lead), today)
             prices = model.predict_many([(d, (d - booking).days) for d in travel_dates])
-            price = float(prices.mean())
+            price = float(prices.mean()) * factor
             lower, upper = model.interval(price)
             points.append(
                 {
@@ -60,7 +62,10 @@ def price_curve(db: Session, trip, today: date) -> list[dict]:
                 "name": name,
                 "unit": unit,
                 "mape": round(evaluate(history)["regression"]["mape"], 2),
+                "calibrated": item.price_factor is not None,
+                "live_share": float(item.live_price / item.unit_price) if item.unit_price else 0.0,
                 "points": points,
+                "history": flight_history(db, trip, item, today),
             }
         )
     return series

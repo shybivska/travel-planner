@@ -17,12 +17,15 @@ class PlanItemOut(OutputModel):
     unit_price: int
     quantity: int
     total: int
+    live_total: int  # реальна частина суми; решта з тестових даних
+    price_note: str | None
 
 
 class VariantOut(OutputModel):
     name: str
     utility: float
     total: int
+    live_total: int
     remaining: Decimal
     items: list[PlanItemOut]
 
@@ -32,9 +35,11 @@ class PlanOut(OutputModel):
     message: str
     budget: Decimal
     min_required: int
+    min_live: int
     shortfall: Decimal
     nights: int
     variants: list[VariantOut]
+    price_notes: list[str]  # чому якихось реальних цін немає
 
 
 class SaveVariantRequest(InputModel):
@@ -49,12 +54,15 @@ class TripItemOut(OutputModel):
     quantity: int
     unit_price: Decimal
     total: Decimal
+    live_total: Decimal
+    price_note: str | None = None
     photo_ids: list[int] = []
     manual: bool = False
 
 
 class TripItemsOut(OutputModel):
     total: Decimal
+    live_total: Decimal
     items: list[TripItemOut]
 
 
@@ -77,12 +85,20 @@ class CurvePoint(OutputModel):
     upper: float
 
 
+class HistoryPoint(OutputModel):
+    date: date
+    price: float
+
+
 class CurveSeries(OutputModel):
     category: str
     name: str
     unit: str
     mape: float
+    calibrated: bool  # чи помножено прогноз на k з реальної ціни
+    live_share: float  # реальна частка ціни (дорога до пересадки тестова)
     points: list[CurvePoint]
+    history: list[HistoryPoint]  # реальні минулі ціни з Google Flights
 
 
 class PriceCurveOut(OutputModel):
@@ -100,6 +116,7 @@ class SuggestionOut(OutputModel):
     kind: str
     description: str
     total: int
+    live_total: int
     utility: float
 
 

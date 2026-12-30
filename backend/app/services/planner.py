@@ -45,10 +45,29 @@ class Item:
     unit_price: int  # грн, округлено вгору
     quantity: int
     value: float
+    live_price: int = 0  # реальна частина unit_price; решта з тестових даних
+    price_factor: float | None = None  # k калібрування прогнозу
+    price_note: str | None = None
 
     @property
     def total(self) -> int:
         return self.unit_price * self.quantity
+
+    @property
+    def live_total(self) -> int:
+        return self.live_price * self.quantity
+
+
+@dataclass(frozen=True)
+class Quote:
+    """Реальна ціна одиниці на сьогодні, грн."""
+
+    price: int
+    live: int  # без частини, взятої з тестових даних (дорога до пересадки)
+    note: str
+
+
+Quotes = dict[tuple[str, int], Quote]  # (категорія, id варіанта) -> ціна
 
 
 @dataclass(frozen=True)
@@ -58,6 +77,10 @@ class Variant:
     total: int
     items: list[Item]
 
+    @property
+    def live_total(self) -> int:
+        return sum(item.live_total for item in self.items)
+
 
 @dataclass(frozen=True)
 class Plan:
@@ -65,6 +88,16 @@ class Plan:
     min_required: int
     nights: int
     variants: list[Variant]
+    min_live: int = 0  # реальна частина min_required
+
+
+def source_text(total, live, show=lambda value: f"{value} грн") -> str:
+    """Джерело суми; змішану розкладає на реальну й тестову частини."""
+    if live <= 0:
+        return "тестова"
+    if live >= total:
+        return "реальна"
+    return f"реальна {show(live)} + тестова {show(total - live)}"
 
 
 def transport_name(option: TransportOption) -> str:
@@ -95,6 +128,23 @@ def forecast_prices(
     return list(model.predict_many([(d, (d - today).days) for d in dates]))
 
 
+def price_fields(prices: list[float], quote: Quote | None) -> dict:
+    """Ціна одиниці за прогнозом, а з реальною ціною за каліброваним прогнозом.
+
+    prices: прогноз P_моделі(d, l) на сьогодні для кожної дати.
+    """
+    model = sum(prices) / len(prices)
+    if quote is None or model <= 0:
+        return {"unit_price": hryvnias(model)}
+    factor = quote.price / model
+    return {
+        "unit_price": hryvnias(model * factor),
+        "live_price": quote.live,
+        "price_factor": factor,
+        "price_note": quote.note,
+    }
+
+
 class TripTooShort(LookupError):
     """Жоден транспорт не вміщується в тривалість подорожі."""
 
@@ -109,22 +159,30 @@ def rows(db: Session, model, destination_id: int):
     return db.scalars(query.order_by(model.id)).all()
 
 
-def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
+def fitting_transports(db: Session, trip) -> list[TransportOption]:
+    """Маршрути, які вміщуються в дати. Якщо жоден, кидає TripTooShort."""
+    days = (trip.end_date - trip.start_date).days + 1
+    transports = rows(db, TransportOption, trip.destination_id)
+    fitting = [t for t in transports if fits_trip(t.duration_minutes, days)]
+    if transports and not fitting:
+        raise TripTooShort(TOO_SHORT_MESSAGE)
+    return fitting
+
+
+def build_groups(
+    db: Session, trip, today: date, quotes: Quotes
+) -> list[list[Item | None]]:
     """Групи альтернатив. None означає "не брати" (лише для розваг)."""
     people = trip.people
     nights = (trip.end_date - trip.start_date).days
     days = nights + 1
     groups: list[list[Item | None]] = []
 
-    transports = rows(db, TransportOption, trip.destination_id)
-    if transports:
-        transports = [t for t in transports if fits_trip(t.duration_minutes, days)]
-        if not transports:
-            raise TripTooShort(TOO_SHORT_MESSAGE)
+    transports = fitting_transports(db, trip)
     fastest = min((t.duration_minutes for t in transports), default=0)
     group = []
     for t in transports:
-        [price] = forecast_prices(
+        prices = forecast_prices(
             db,
             PriceHistory.transport_option_id,
             t.id,
@@ -137,12 +195,12 @@ def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
         )
         group.append(
             Item(
-                "transport",
-                t.id,
-                transport_name(t),
-                hryvnias(price),
-                people,
-                W_TRANSPORT * people * quality,
+                category="transport",
+                item_id=t.id,
+                name=transport_name(t),
+                quantity=people,
+                value=W_TRANSPORT * people * quality,
+                **price_fields(prices, quotes.get(("transport", t.id))),
             )
         )
     groups.append(group)
@@ -162,12 +220,13 @@ def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
             rooms = math.ceil(people / a.capacity)
             group.append(
                 Item(
-                    "accommodation",
-                    a.id,
-                    a.name,
-                    hryvnias(sum(prices) / nights),  # середня ціна номера за ніч
-                    rooms * nights,
-                    W_STAY * people * nights * float(a.rating) / 5,
+                    category="accommodation",
+                    item_id=a.id,
+                    name=a.name,
+                    quantity=rooms * nights,
+                    value=W_STAY * people * nights * float(a.rating) / 5,
+                    # середня ціна номера за ніч
+                    **price_fields(prices, quotes.get(("accommodation", a.id))),
                 )
             )
         groups.append(group)
@@ -201,12 +260,15 @@ def build_groups(db: Session, trip, today: date) -> list[list[Item | None]]:
     return groups
 
 
+def cheapest_mandatory(groups: list[list[Item | None]]) -> list[Item]:
+    return [min(g, key=lambda item: item.total) for g in groups if None not in g]
+
+
 def optimize(
     groups: list[list[Item | None]], budget: Decimal, max_activities: int
 ) -> tuple[bool, int, list[Variant]]:
     """Повертає (чи вистачає бюджету, мінімальна сума, три варіанти)."""
-    mandatory = [g for g in groups if None not in g]
-    cheapest = [min(g, key=lambda item: item.total) for g in mandatory]
+    cheapest = cheapest_mandatory(groups)
     minimum = sum(item.total for item in cheapest)
     if budget < minimum:
         return False, minimum, []
@@ -244,13 +306,16 @@ def optimize(
     return True, minimum, variants
 
 
-def plan_trip(db: Session, trip, today: date | None = None) -> Plan:
+def plan_trip(
+    db: Session, trip, today: date | None = None, quotes: Quotes | None = None
+) -> Plan:
     today = today or date.today()
     nights = (trip.end_date - trip.start_date).days
-    groups = build_groups(db, trip, today)
+    groups = build_groups(db, trip, today, quotes or {})
     if any(not g for g in groups):
         raise LookupError("Для напрямку бракує транспорту, житла або харчування")
     feasible, minimum, variants = optimize(
         groups, trip.budget, ACTIVITIES_PER_DAY * (nights + 1)
     )
-    return Plan(feasible, minimum, nights, variants)
+    min_live = sum(item.live_total for item in cheapest_mandatory(groups))
+    return Plan(feasible, minimum, nights, variants, min_live)

@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Destination
-from app.services.planner import TripTooShort, plan_trip
+from app.services.calibration import live_quotes
+from app.services.planner import TripTooShort, plan_trip, source_text
 
 ANY_KIND = "any"
 
@@ -17,12 +18,16 @@ ANY_KIND = "any"
 class Query:
     """Ті самі поля, які планувальник читає з подорожі, плюс напрямок."""
 
-    destination_id: int
+    destination: Destination
     start_date: date
     end_date: date
     people: int
     budget: Decimal
     interests: list[str]
+
+    @property
+    def destination_id(self) -> int:
+        return self.destination.id
 
 
 @dataclass(frozen=True)
@@ -30,6 +35,7 @@ class Suggestion:
     destination: Destination
     total: int  # вартість збалансованого варіанта
     utility: float
+    live_total: int  # яка частина total порахована за реальними цінами
 
 
 @dataclass(frozen=True)
@@ -38,7 +44,7 @@ class Search:
     checked: int
     too_short: int
     over_budget: int
-    cheapest: tuple[str, int] | None  # (напрямок, мінімальна сума) поза бюджетом
+    cheapest: tuple[str, int, int] | None  # (напрямок, мінімум, його реальна частина)
 
 
 def search(db: Session, params, kind: str, today: date | None = None) -> Search:
@@ -50,7 +56,7 @@ def search(db: Session, params, kind: str, today: date | None = None) -> Search:
     suggestions, too_short, over = [], 0, []
     for place in destinations:
         trip = Query(
-            place.id,
+            place,
             params.start_date,
             params.end_date,
             params.people,
@@ -58,17 +64,20 @@ def search(db: Session, params, kind: str, today: date | None = None) -> Search:
             params.interests,
         )
         try:
-            plan = plan_trip(db, trip, today)
+            quotes, _ = live_quotes(db, trip, refresh=False)  # лише кеш
+            plan = plan_trip(db, trip, today, quotes)
         except TripTooShort:
             too_short += 1
             continue
         except LookupError:
             continue  # у напрямку бракує даних
         if not plan.feasible:
-            over.append((place.name, plan.min_required))
+            over.append((place.name, plan.min_required, plan.min_live))
             continue
         balanced = next(v for v in plan.variants if v.name == "balanced")
-        suggestions.append(Suggestion(place, balanced.total, balanced.utility))
+        suggestions.append(
+            Suggestion(place, balanced.total, balanced.utility, balanced.live_total)
+        )
 
     suggestions.sort(key=lambda s: (-s.utility, s.total, s.destination.name))
     cheapest = min(over, key=lambda row: row[1], default=None)
@@ -86,10 +95,11 @@ def explain(result: Search) -> str:
             f"(напрямків: {result.too_short}). Оберіть довші дати."
         )
     if result.cheapest:
-        name, minimum = result.cheapest
+        name, minimum, live = result.cheapest
         reasons.append(
             f"Не вміщаються в бюджет: {result.over_budget}. Найдешевший із них: "
-            f"{name}, потрібно щонайменше {minimum} грн."
+            f"{name}, потрібно щонайменше {minimum} грн "
+            f"(ціна {source_text(minimum, live)})."
         )
     if result.suggestions:
         return " ".join(reasons)

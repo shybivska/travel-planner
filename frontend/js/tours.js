@@ -1,6 +1,6 @@
 // Блок «Екскурсії в цьому напрямку» та вікно однієї екскурсії.
 import { api } from './api.js';
-import { Alert, busy, esc, KV, money } from './components.js';
+import { Alert, busy, esc, KV, Sourced } from './components.js';
 import { tourList } from './lists.js';
 import { bindList, ListTools } from './listtools.js';
 import { loadPhotos, Photos } from './photos.js';
@@ -17,7 +17,7 @@ export const TourLink = (id, name) => `<button type="button" class="tour-link" d
 
 export const ToursBlock = (data) => `
   <section class="card no-print"><h2>Екскурсії в цьому напрямку</h2>
-    ${published(data).length ? `${ListTools('tours')}<div data-rows="tours">${published(data).map((t) => `<div class="kv" data-row="${t.id}"><span>${TourLink(t.id, t.name)}${t.in_plan ? ' <span class="badge status-approved">у плані</span>' : ''}</span><b>${money(t.price)}</b></div>`).join('')}</div>` : '<p class="muted">Схвалених екскурсій немає.</p>'}
+    ${published(data).length ? `${ListTools('tours')}<div data-rows="tours">${published(data).map((t) => `<div class="kv" data-row="${t.id}"><span>${TourLink(t.id, t.name)}${t.in_plan ? ' <span class="badge status-approved">у плані</span>' : ''}</span><b>${Sourced(t.price)}</b></div>`).join('')}</div>` : '<p class="muted">Схвалених екскурсій немає.</p>'}
     <p class="small muted">Ціна за особу. Натисніть на назву, щоб побачити опис і фото.</p></section>`;
 
 /** Підключає всі назви на екрані; після зміни плану екран перемальовується. */
@@ -36,7 +36,7 @@ function openTour(ctx, tripId, hasPlan, tour) {
     ${tour.available ? '' : '<p class="note">Екскурсію змінено або прибрано з каталогу. У вашому плані вона лишається зі старою ціною.</p>'}
     ${tour.description ? `<p class="multiline">${esc(tour.description)}</p>` : ''}
     ${Photos(tour.photo_ids)}
-    <div>${KV('Ціна за особу', money(tour.price))}${KV('Тривалість', `${tour.duration_hours} год`)}${KV('Гід', tour.guide_name ? esc(tour.guide_name) : 'без гіда (тестові дані)')}</div>
+    <div>${KV('Ціна за особу', Sourced(tour.price))}${KV('Тривалість', `${tour.duration_hours} год`)}${KV('Гід', tour.guide_name ? esc(tour.guide_name) : 'без гіда (тестові дані)')}</div>
     <div data-error></div>
     ${hasPlan ? '' : '<p class="small muted">Щоб додати екскурсію, спочатку оберіть варіант плану.</p>'}
     <div class="row">${hasPlan ? `<button type="button" class="btn grow" data-toggle>${tour.in_plan ? 'Прибрати з плану' : 'Додати в план'}</button>` : ''}

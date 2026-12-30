@@ -29,24 +29,46 @@ export function donut(canvas, parts) {
   });
 }
 
-/** Прогнозна ціна залежно від дня бронювання, зі смугою розкиду. */
-export function priceCurve(canvas, points) {
+const dayNumber = (iso) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / 86400000;
+const dayLabel = (iso) => shortDate(iso).replace(/\s\d{4}\s?р\.$/, '');
+
+/**
+ * Прогнозна ціна залежно від дня бронювання, зі смугою розкиду, та реальна
+ * історія цін, якщо вона є. З історією вісь показує справжній час, без неї
+ * точки прогнозу стоять через однакові проміжки.
+ */
+export function priceCurve(canvas, points, history = []) {
+  const real = history.length > 1 ? history : [];
+  const place = (p, i) => (real.length ? dayNumber(p.booking_date) : i);
+  const labelAt = (x) => (real.length
+    ? dayLabel(new Date(x * 86400000).toISOString().slice(0, 10))
+    : points[x] && dayLabel(points[x].booking_date));
+  const line = (field) => points.map((p, i) => ({ x: place(p, i), y: p[field] }));
   const band = { borderWidth: 0, pointRadius: 0, backgroundColor: 'rgb(11 122 132 / 14%)' };
+  const datasets = [
+    { ...band, label: 'нижня межа', data: line('lower'), fill: false },
+    { ...band, label: 'верхня межа', data: line('upper'), fill: '-1' },
+    { label: 'прогноз', data: line('price'), borderColor: '#0B7A84', backgroundColor: '#0B7A84', borderWidth: 3, borderDash: [7, 6] },
+  ];
+  if (real.length) {
+    datasets.push({ label: 'реальна історія', data: real.map((p) => ({ x: dayNumber(p.date), y: p.price })), borderColor: '#C77700', backgroundColor: '#C77700', borderWidth: 2, pointRadius: 0 });
+  }
   create(canvas, {
     type: 'line',
-    data: {
-      labels: points.map((p) => shortDate(p.booking_date).replace(/\s\d{4}\s?р\.$/, '')),
-      datasets: [
-        { ...band, label: 'нижня межа', data: points.map((p) => p.lower), fill: false },
-        { ...band, label: 'верхня межа', data: points.map((p) => p.upper), fill: '-1' },
-        { label: 'прогноз', data: points.map((p) => p.price), borderColor: '#0B7A84', backgroundColor: '#0B7A84', borderWidth: 3, borderDash: [7, 6] },
-      ],
-    },
+    data: { datasets },
     options: {
       maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      scales: { y: { ticks: { callback: (v) => money(v) } } },
-      plugins: { tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${money(c.raw)}` } } },
+      interaction: { mode: real.length ? 'nearest' : 'index', axis: 'x', intersect: false },
+      scales: {
+        x: {
+          type: 'linear',
+          min: real.length ? dayNumber(real[0].date) : 0,
+          max: place(points.at(-1), points.length - 1),
+          ticks: { precision: 0, ...(real.length ? { maxTicksLimit: 7 } : { stepSize: 1 }), callback: labelAt },
+        },
+        y: { ticks: { callback: (v) => money(v) } },
+      },
+      plugins: { tooltip: { callbacks: { title: (items) => (items.length ? labelAt(items[0].parsed.x) : ''), label: (c) => ` ${c.dataset.label}: ${money(c.parsed.y)}` } } },
     },
   });
 }

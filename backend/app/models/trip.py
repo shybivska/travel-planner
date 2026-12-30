@@ -78,6 +78,11 @@ class Trip(Base):
             return None
         return sum((i.unit_price * i.quantity for i in self.items), Decimal(0))
 
+    @property
+    def planned_live(self) -> Decimal:
+        """Яка частина planned_total порахована за реальними цінами."""
+        return sum((i.live_price * i.quantity for i in self.items), Decimal(0))
+
 
 class TripItem(Base):
     __tablename__ = "trip_items"
@@ -97,6 +102,7 @@ class TripItem(Base):
         ),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("unit_price >= 0", name="price_non_negative"),
+        CheckConstraint("live_price BETWEEN 0 AND unit_price", name="live_price_range"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -110,6 +116,11 @@ class TripItem(Base):
     unit_price: Mapped[Money]  # ціна на момент збереження подорожі
     name: Mapped[str | None] = mapped_column(String(150))  # назва екскурсії тоді ж
     manual: Mapped[bool] = mapped_column(default=False, server_default="false")
+
+    # яка частина unit_price реальна; решта з тестових даних
+    live_price: Mapped[Money] = mapped_column(default=Decimal(0), server_default="0")
+    price_factor: Mapped[float | None]  # k калібрування прогнозу на момент збереження
+    price_note: Mapped[str | None] = mapped_column(String(255))  # звідки реальна ціна
 
     trip: Mapped[Trip] = relationship(back_populates="items")
     transport_option: Mapped["TransportOption | None"] = relationship()

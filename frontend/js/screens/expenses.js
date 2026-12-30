@@ -1,5 +1,5 @@
 import { api, download } from '../api.js';
-import { Alert, busy, Empty, esc, exactMoney, Field, Select, shortDate, todayIso } from '../components.js';
+import { Alert, busy, Empty, esc, exactMoney, Field, Select, shortDate, Source, todayIso } from '../components.js';
 import { EXPENSE_CATEGORIES } from '../labels.js';
 import { expenseList } from '../lists.js';
 import { bindList, ListTools } from '../listtools.js';
@@ -35,7 +35,7 @@ function draw(ctx, { base, trip, plan, rows }, editing = null, errors = {}, valu
 
   ctx.root.innerHTML = `<div class="page stack lg"><div class="row"><div class="grow"><h1>Витрати</h1><p class="muted">${esc(trip.title)} · ${esc(trip.destination_name)}</p></div>
       <a class="btn secondary" href="#/${hasPlan ? 'trip' : 'variants'}/${trip.id}">До подорожі</a>${rows.length ? '<button class="btn secondary" data-csv>Завантажити CSV</button>' : ''}</div><div data-error></div>
-    <div class="grid cols-3">${[['План', hasPlan ? exactMoney(plan.total) : '—'], ['Факт', exactMoney(spent)], ['Залишок плану', hasPlan ? exactMoney(Number(plan.total) - spent) : '—']].map(([k, v]) => `<div class="card"><span class="muted">${k}</span><h1>${v}</h1></div>`).join('')}</div>
+    <div class="grid cols-3">${[['План', hasPlan ? exactMoney(plan.total) : '—', hasPlan ? Source(plan.total, plan.live_total) : ''], ['Факт', exactMoney(spent)], ['Залишок плану', hasPlan ? exactMoney(Number(plan.total) - spent) : '—']].map(([k, v, source = '']) => `<div class="card"><span class="muted">${k}</span><h1>${v}</h1><div>${source}</div></div>`).join('')}</div>
     <div class="grid cols-3">
       <form class="card" novalidate><h2>${editing ? 'Змінити витрату' : 'Додати витрату'}</h2>${Alert(errors.form)}
         ${Select({ label: 'Категорія', name: 'category', value: current.category, error: errors.category, options: EXPENSE_CATEGORIES.map((c) => [c.key, c.name]) })}
@@ -47,7 +47,7 @@ function draw(ctx, { base, trip, plan, rows }, editing = null, errors = {}, valu
           <button class="btn link" data-edit="${e.id}">Змінити</button><button class="btn link danger" data-delete="${e.id}">Видалити</button></div><b>${exactMoney(e.amount)}</b></div>`).join('')}</div>` : '<p class="muted">Ще немає витрат.</p>'}</section>
       <section class="card"><h2>План / факт</h2>${hasPlan ? '' : '<p class="small muted">План ще не обрано.</p>'}${EXPENSE_CATEGORIES.map((c) => {
         const over = hasPlan && fact[c.key] > planned[c.key];
-        return `<div class="stack" style="gap:6px"><div class="row between"><b>${c.name}</b>${over ? `<span class="error">понад план на ${exactMoney(fact[c.key] - planned[c.key])}</span>` : ''}</div>${bar('План', planned[c.key], '#A9DADC')}${bar('Факт', fact[c.key], over ? '#B3261E' : '#0B7A84')}</div>`;
+        return `<div class="stack" style="gap:6px"><div class="row between"><b>${c.name}</b>${over ? `<span class="error">понад план на ${exactMoney(fact[c.key] - planned[c.key])}</span>` : ''}</div>${bar('План', planned[c.key], '#A9DADC')}${planned[c.key] ? `<div>${Source(planned[c.key], sumBy(plan.items, c.key, 'live_total'))}</div>` : ''}${bar('Факт', fact[c.key], over ? '#B3261E' : '#0B7A84')}</div>`;
       }).join('')}</section></div></div>`;
 
   bindList(ctx.root, listKey, rows, expenseList(), (found) => ` · ${exactMoney(found.reduce((sum, e) => sum + Number(e.amount), 0))}`);

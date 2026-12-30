@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { Alert, busy, Empty, esc, Field, KV, money, Select, shortDate, todayIso } from '../components.js';
+import { Alert, busy, Empty, esc, Field, KV, money, Select, shortDate, Sourced, todayIso } from '../components.js';
 import { tripList } from '../lists.js';
 import { bindList, ListTools } from '../listtools.js';
 
@@ -12,7 +12,7 @@ export async function list(ctx) {
       ${trips.length ? `${ListTools('trips')}<div class="grid cols-3" data-rows="trips">${trips.map((t) => `
         <article class="card" data-row="${t.id}"><div class="stripe"></div><h2>${esc(t.destination_name)}</h2><b class="muted">${esc(t.title)}</b>
           <p>${shortDate(t.start_date)} – ${shortDate(t.end_date)} · людей: ${t.people}</p>
-          ${KV('Бюджет', money(t.budget))}${KV('Стан', t.planned_total ? `План: ${money(t.planned_total)}` : 'Очікує вибору')}
+          ${KV('Бюджет', money(t.budget))}${KV('Стан', t.planned_total ? `План: ${Sourced(t.planned_total, t.planned_live)}` : 'Очікує вибору')}
           <div class="row"><a class="btn secondary grow" href="#/${t.planned_total ? 'trip' : 'variants'}/${t.id}">Відкрити</a>
           <a class="btn link" href="#/edit/${t.id}">Змінити</a><button class="btn link danger" data-delete="${t.id}">Видалити</button></div></article>`).join('')}</div>`
       : Empty('Тут ще немає подорожей', 'Задайте напрямок, дати й бюджет, а ми запропонуємо три варіанти.', '<a class="btn" href="#/new">Нова подорож</a>')}

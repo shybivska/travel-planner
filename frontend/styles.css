@@ -30,7 +30,7 @@ h1{font-size:32px;line-height:1.2;margin:0}h2{font-size:19px;margin:0}p{margin:0
 .badge{display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap;border:1px dashed #8A9AA3;color:var(--mute)}
 .badge.live{border:1px solid var(--accent);background:var(--accent);color:#fff}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
-.kv span{color:var(--mute)}.kv b{text-align:right}.kv.total b{font-size:18px}
+.kv span{color:var(--mute)}.kv .badge,p.small .badge{padding:0 8px;font-size:11px;line-height:16px}.kv .badge.live{color:#fff}.kv b{text-align:right}.kv.total b{font-size:18px}
 .nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:72px;padding:12px 40px;border-bottom:1px solid var(--line)}
 .nav:empty{display:none}
 .nav .logo{margin-right:auto;color:var(--accent-dark);font-weight:800;font-size:17px}

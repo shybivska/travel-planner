@@ -61,8 +61,9 @@ def test_pdf_of_past_trip_has_no_forecast(client, db, world):
     assert "Фактичних витрат ще не записано" in text
 
 
+@pytest.mark.parametrize("with_history", [False, True])
 @pytest.mark.parametrize(("days_left", "one_point"), [(0, True), (1, True), (3, True), (4, False)])
-def test_one_point_is_text_instead_of_chart(days_left, one_point):
+def test_one_point_is_text_instead_of_chart(days_left, one_point, with_history):
     today = date.today()
     start = today + timedelta(days=days_left)
     model = PriceModel(points())
@@ -72,6 +73,11 @@ def test_one_point_is_text_instead_of_chart(days_left, one_point):
             "name": "Готель",
             "unit": "за номер за ніч",
             "mape": 2.5,
+            "calibrated": False,
+            "live_share": 0.0,
+            "history": [
+                {"date": today - timedelta(days=n), "price": 1200.0 - n} for n in (9, 5, 0)
+            ] if with_history else [],
             "points": [
                 {
                     "booking_date": max(start - timedelta(days=lead), today),
@@ -90,7 +96,8 @@ def test_one_point_is_text_instead_of_chart(days_left, one_point):
     pages = PdfReader(io.BytesIO(trip_pdf(trip, [], curve, today))).pages
     text = " ".join(" ".join(q.extract_text() for q in pages).replace("\u00a0", " ").split())
     assert ("До поїздки замало днів, щоб порівняти дні бронювання" in text) is one_point
-    assert ("Забронювати зараз: ≈ 1 234 грн" in text) is one_point
+    assert "Забронювати зараз: ≈ 1 234 грн (тестова)" in text
+    assert ("реальна історія" in text) is with_history
     assert ("Смуга показує" in text) is not one_point
 
 

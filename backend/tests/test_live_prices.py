@@ -209,10 +209,9 @@ def test_reason_of_failure_is_explained(client, services, trip):
 
 
 def test_other_screens_do_not_spend_searches(client, services, db, trip):
-    """Ліміт витрачає лише POST сторінки «Живі ціни»."""
+    """Ліміт витрачають лише сторінки варіантів і «Живі ціни»."""
     url, headers = trip
     base = url.removesuffix("/prices")
-    assert client.post(f"{base}/optimize", headers=headers).status_code == 200
     client.put(f"{base}/items", json={"variant": "economy"}, headers=headers)
     for path in ("", "/items", "/tours", "/price-curve", "/prices", "/expenses", "/report.pdf", "/expenses.csv"):
         client.get(base + path, headers=headers)

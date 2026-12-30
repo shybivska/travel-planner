@@ -34,6 +34,8 @@ class LivePriceCache(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)  # без API-ключа
     engine: Mapped[str] = mapped_column(String(30))
     offers: Mapped[list] = mapped_column(JSON)
+    # [[дата, ціна]] з price_insights Google Flights; для готелів порожньо
+    price_history: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

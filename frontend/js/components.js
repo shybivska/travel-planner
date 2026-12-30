@@ -48,7 +48,15 @@ const STATUSES = { pending: 'на перевірці', approved: 'схвален
 export const Status = (status) => `<span class="badge status-${status}">${STATUSES[status]}</span>`;
 
 export const KV = (key, value, total = false) => `<div class="kv ${total ? 'total' : ''}"><span>${key}</span><b>${value}</b></div>`;
-export const Badge = (live) => `<span class="badge ${live ? 'live' : ''}">${live ? 'жива ціна' : 'тестові дані'}</span>`;
+export const Badge = (live) => `<span class="badge ${live ? 'live' : ''}">${live ? 'реальна' : 'тестова'}</span>`;
+/** Джерело суми; змішану розкладає на реальну й тестову частини. */
+export const Source = (total, live = 0) => {
+  const [all, real] = [Number(total), Number(live)];
+  if (real <= 0 || real >= all) return Badge(real > 0);
+  return `<span class="badge live">реальна ${money(real)}</span> <span class="badge">тестова ${money(all - real)}</span>`;
+};
+/** Сума з джерелом під нею. */
+export const Sourced = (total, live = 0) => `${money(total)}<br>${Source(total, live)}`;
 export const Alert = (message) => (message ? `<div class="alert" role="alert">${esc(message)}</div>` : '');
 export const Loading = (text = 'Завантаження…') => `<div class="loading" role="status"><span class="spinner"></span>${text}</div>`;
 export const PageLoading = () => `<div class="page stack lg" aria-busy="true">${Loading()}<div class="grid cols-3">${'<div class="card"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>'.repeat(3)}</div></div>`;

@@ -1,5 +1,5 @@
 import { api, session } from '../api.js';
-import { Alert, busy, Empty, esc, Field, KV, Loading, money, Select, todayIso } from '../components.js';
+import { Alert, busy, Empty, esc, Field, KV, Loading, Select, Sourced, todayIso } from '../components.js';
 
 const KINDS = [['any', 'Будь-що'], ['sea', 'Море'], ['mountains', 'Гори'], ['city', 'Місто']];
 let last = null; // останній пошук, щоб повернення назад не очищало форму
@@ -49,9 +49,9 @@ export default async function discover(ctx) {
       <div class="grid cols-3">${data.results.map((r, i) => `
         <article class="card ${i === 0 ? 'best' : ''}"><div class="stripe"></div><h2>${esc(r.name)}</h2><b class="muted">${esc(r.country)}</b>
           <p class="grow">${esc(r.description)}</p>
-          ${KV('Збалансований варіант', money(r.total), true)}${KV('Оцінка корисності', Math.round(r.utility * 10) / 10)}
+          ${KV('Збалансований варіант', Sourced(r.total, r.live_total), true)}${KV('Оцінка корисності', Math.round(r.utility * 10) / 10)}
           <button class="btn ${i === 0 ? '' : 'secondary'}" data-choose="${i}">Обрати</button></article>`).join('')}</div>
-      <p class="small muted">Суми розраховані за тестовими даними.</p>`;
+      <p class="small muted">«Реальна»: ціна з Google, збережена за останню добу. «Тестова»: вигадані дані. Нових запитів цей пошук не робить: реальні ціни запитує сторінка варіантів.</p>`;
 
     results.querySelectorAll('[data-choose]').forEach((button) => {
       button.onclick = () => busy(button, async () => {

@@ -26,8 +26,15 @@ from app.schemas.planning import (
     TripItemsOut,
     VariantOut,
 )
+from app.services.calibration import live_quotes
 from app.services.forecast import MIN_POINTS, PriceModel, evaluate
-from app.services.planner import Plan, load_points, plan_trip, transport_name
+from app.services.planner import (
+    Plan,
+    load_points,
+    plan_trip,
+    source_text,
+    transport_name,
+)
 from app.services.price_curve import price_curve
 from app.services.suggestions import explain, search
 from app.services.trips import get_trip, invalid
@@ -57,10 +64,12 @@ def check_travel_date(field: str, value: date, today: date) -> None:
         raise invalid(field, "Прогноз доступний не далі ніж на два роки")
 
 
-def make_plan(db: Session, trip: Trip) -> Plan:
+def make_plan(db: Session, trip: Trip, *, refresh: bool) -> tuple[Plan, list[str]]:
+    """(план, чому немає реальних цін). refresh дозволяє платні запити SerpApi."""
     check_travel_date("start_date", trip.start_date, date.today())
     try:
-        return plan_trip(db, trip)
+        quotes, notes = live_quotes(db, trip, refresh=refresh)
+        return plan_trip(db, trip, quotes=quotes), notes
     except LookupError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, str(error))
 
@@ -68,20 +77,25 @@ def make_plan(db: Session, trip: Trip) -> Plan:
 def not_enough(plan: Plan, budget: Decimal) -> str:
     return (
         f"Бюджету {budget} грн не вистачає. "
-        f"Мінімально потрібна сума: {plan.min_required} грн."
+        f"Мінімально потрібна сума: {plan.min_required} грн "
+        f"(ціна {source_text(plan.min_required, plan.min_live)})."
     )
 
 
 @router.post("/trips/{trip_id}/optimize", response_model=PlanOut)
 def optimize_trip(trip_id: ItemId, db: DbSession, user: CurrentUser):
-    """Три варіанти в межах бюджету. Нічого не зберігає."""
+    """Три варіанти в межах бюджету. План не зберігає.
+
+    Без свіжого кешу робить до 2 запитів SerpApi: переліт і готелі.
+    """
     trip = get_trip(db, user, trip_id)
-    plan = make_plan(db, trip)
+    plan, notes = make_plan(db, trip, refresh=True)
     return PlanOut(
         feasible=plan.feasible,
         message="Варіанти підібрано" if plan.feasible else not_enough(plan, trip.budget),
         budget=trip.budget,
         min_required=plan.min_required,
+        min_live=plan.min_live,
         shortfall=max(plan.min_required - trip.budget, Decimal(0)),
         nights=plan.nights,
         variants=[
@@ -89,11 +103,13 @@ def optimize_trip(trip_id: ItemId, db: DbSession, user: CurrentUser):
                 name=v.name,
                 utility=v.utility,
                 total=v.total,
+                live_total=v.live_total,
                 remaining=trip.budget - v.total,
                 items=v.items,
             )
             for v in plan.variants
         ],
+        price_notes=notes,
     )
 
 
@@ -127,11 +143,17 @@ def items_response(trip: Trip) -> TripItemsOut:
                 quantity=item.quantity,
                 unit_price=item.unit_price,
                 total=item.unit_price * item.quantity,
+                live_total=item.live_price * item.quantity,
+                price_note=item.price_note,
                 photo_ids=plan_photos(item),
                 manual=item.manual,
             )
         )
-    return TripItemsOut(total=sum((r.total for r in result), Decimal(0)), items=result)
+    return TripItemsOut(
+        total=sum((r.total for r in result), Decimal(0)),
+        live_total=sum((r.live_total for r in result), Decimal(0)),
+        items=result,
+    )
 
 
 @router.put("/trips/{trip_id}/items", response_model=TripItemsOut)
@@ -141,9 +163,10 @@ def save_variant(
     """Зберігає обраний варіант (замінює попередній).
 
     Ціни перераховує сервер: значенням від клієнта довіряти не можна.
+    Реальні ціни беруться з кешу, який щойно заповнила сторінка варіантів.
     """
     trip = get_trip(db, user, trip_id)
-    plan = make_plan(db, trip)
+    plan, _ = make_plan(db, trip, refresh=False)
     if not plan.feasible:
         raise HTTPException(status.HTTP_409_CONFLICT, not_enough(plan, trip.budget))
     variant = next(v for v in plan.variants if v.name == data.variant)
@@ -152,6 +175,9 @@ def save_variant(
             category=item.category,
             quantity=item.quantity,
             unit_price=Decimal(item.unit_price),
+            live_price=Decimal(item.live_price),
+            price_factor=item.price_factor,
+            price_note=item.price_note,
             name=item.name if item.category == "activity" else None,
             **{ID_COLUMNS[item.category]: item.item_id},
         )
@@ -266,6 +292,7 @@ def suggest_destinations(data: SuggestRequest, db: DbSession, user: CurrentUser)
                 kind=s.destination.kind,
                 description=s.destination.description,
                 total=s.total,
+                live_total=s.live_total,
                 utility=s.utility,
             )
             for s in result.suggestions

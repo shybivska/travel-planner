@@ -8,6 +8,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import config
 from app.models import Accommodation, GroundLeg, PriceHistory, TransportOption
 from app.seed.catalog import TRANSFER_WAIT_MINUTES
 from app.services import serpapi
@@ -136,24 +137,27 @@ def parse_hotels(payload: dict) -> list[dict]:
                 "rating": float(rating) if rating else None,
             }
         )
-    return sorted(hotels, key=lambda offer: offer["price"])[:MAX_HOTELS]
+    return sorted(hotels, key=lambda offer: offer["price"])
 
 
 def live_section(
     db: Session, params: dict, parse, *, refresh: bool
 ) -> tuple[Section, list[dict], Decimal | None]:
     """Живі пропозиції (в євро) та курс; без них Section пояснює причину."""
+    result = serpapi.cached(db, params)
+    if result is None and not refresh:
+        return Section(note="Живі ціни ще не запитувалися"), [], None
+    if result is None and not config.SERPAPI_KEY:
+        return Section(note="Ключ SerpApi не задано"), [], None
     try:
         rate = get_rates()[0][CURRENCY].rate
     except (ExternalServiceError, KeyError):
         # без курсу ціни не перевести, тому й запит не витрачаємо
         return Section(note="Курс НБУ недоступний"), [], None
     try:
-        result = serpapi.search(db, params, parse) if refresh else serpapi.cached(db, params)
+        result = result or serpapi.search(db, params, parse)
     except serpapi.LiveUnavailable as error:
         return Section(note=str(error)), [], None
-    if result is None:
-        return Section(note="Живі ціни ще не запитувалися"), [], None
     if not result.offers:
         return Section(note="Пошук не знайшов пропозицій на ці дати"), [], None
     section = Section("live", LIVE_LABEL, fetched_at=result.fetched_at)
@@ -185,8 +189,11 @@ def stored_transport(db: Session, trip, options, today: date) -> list[dict]:
     return offers
 
 
-def ground_to(db: Session, city: str) -> GroundLeg | None:
+def ground_to(db: Session, city: str, kind: str | None = None) -> GroundLeg | None:
+    """Дорога зі Львова: заданим транспортом або найдешевша."""
     query = select(GroundLeg).where(GroundLeg.city == city)
+    if kind:
+        query = query.where(GroundLeg.kind == kind)
     return db.scalars(query.order_by(GroundLeg.price).limit(1)).first()
 
 
@@ -271,7 +278,7 @@ def hotel_section(db: Session, trip, today: date, refresh: bool) -> Section:
         section, found, rate = live_section(db, params, parse_hotels, refresh=refresh)
 
     rooms = math.ceil(trip.people / HOTEL_GUESTS)
-    for offer in found:
+    for offer in found[:MAX_HOTELS]:  # парсер сортує від найдешевшого
         price = hryvnias(Decimal(str(offer["price"])) * rate)
         section.offers.append(
             {

@@ -73,3 +73,4 @@ class TripOut(OutputModel):
     destination_name: str
     plan_variant: str | None
     planned_total: Decimal | None
+    planned_live: Decimal

@@ -54,6 +54,26 @@ def cached(db: Session, params: dict) -> LiveResult | None:
     return LiveResult(row.offers, row.fetched_at)
 
 
+def stored_history(db: Session, params: dict) -> list:
+    """Збережена історія цін [[дата, ціна]], незалежно від віку кешу."""
+    row = db.get(LivePriceCache, cache_key(params))
+    return row.price_history if row else []
+
+
+def parse_history(payload: dict) -> list:
+    """price_insights.price_history є не завжди; без неї ціни однаково корисні."""
+    try:
+        rows = payload["price_insights"]["price_history"]
+        days = {
+            datetime.fromtimestamp(moment, timezone.utc).date(): float(price)
+            for moment, price in rows
+            if price > 0
+        }
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return []
+    return [[day.isoformat(), days[day]] for day in sorted(days)]
+
+
 def used_this_month(db: Session) -> int:
     start = datetime.now(timezone.utc).replace(
         day=1, hour=0, minute=0, second=0, microsecond=0
@@ -62,7 +82,8 @@ def used_this_month(db: Session) -> int:
     return db.scalar(query.where(SerpApiRequest.created_at >= start))
 
 
-def request(params: dict, parse: Callable[[dict], list]) -> list:
+def request(params: dict, parse: Callable[[dict], list]) -> tuple[list, list]:
+    """(пропозиції, історія цін)."""
     try:
         with httpx2.Client(
             timeout=TIMEOUT_SECONDS, transport=external.transport
@@ -74,10 +95,10 @@ def request(params: dict, parse: Callable[[dict], list]) -> list:
             raise LiveUnavailable("Ліміт запитів SerpApi вичерпано")
         response.raise_for_status()
         if "hasn't returned any results" in error:
-            return []  # порожню відповідь теж кешуємо, щоб не платити двічі
+            return [], []  # порожню відповідь теж кешуємо, щоб не платити двічі
         if error:
             raise ValueError("SerpApi повернув помилку")
-        return parse(payload)
+        return parse(payload), parse_history(payload)
     except LiveUnavailable:
         raise
     except Exception as error:
@@ -100,13 +121,14 @@ def search(db: Session, params: dict, parse: Callable[[dict], list]) -> LiveResu
         # записуємо ДО запиту: спроба має врахуватися, навіть якщо все впаде
         db.add(SerpApiRequest(engine=params["engine"]))
         db.commit()
-        offers = request(params, parse)
+        offers, history = request(params, parse)
         now = datetime.now(timezone.utc)
         db.merge(
             LivePriceCache(
                 key=cache_key(params),
                 engine=params["engine"],
                 offers=offers,
+                price_history=history,
                 fetched_at=now,
             )
         )
